@@ -10,6 +10,6 @@ main.o: main.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 clean:
-	rm -f test *.o
+	rm -f test *.o main
 
 .PHONY: all clean
