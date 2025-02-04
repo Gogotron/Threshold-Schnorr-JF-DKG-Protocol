@@ -1,0 +1,15 @@
+CFLAGS = -Wall -Wextra -std=c11 -O0 -g
+LDFLAGS = -lcrypto
+
+all: main
+
+main: main.o
+	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+
+main.o: main.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+clean:
+	rm -f test *.o
+
+.PHONY: all clean
