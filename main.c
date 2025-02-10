@@ -146,7 +146,7 @@ int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
   if (ctx == NULL) return BN_FAILURE;
   BIGNUM* BN_j = BN_new();
   if (BN_j == NULL) return BN_FAILURE;
-  if (size2bn(BN_j, j) != 1) return BN_FAILURE;
+  if (size2bn(BN_j, j) != BN_SUCCESS) return BN_FAILURE;
 
   BIGNUM* LHS = BN_new();
   if (LHS == NULL) return BN_FAILURE;
@@ -275,7 +275,7 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
   BN_free(exponent);
 
   for (size_t k = 0; k <= t; k++) {
-    if (BN_one(pub_verif[k]) != 1) return BN_FAILURE;
+    if (BN_one(pub_verif[k]) != BN_SUCCESS) return BN_FAILURE;
     for (size_t i = 0; i < n; i++) {
       if (qual[i]) {
         if(BN_mod_mul(pub_verif[k], pub_verif[k], A[i][k], p, ctx) != BN_SUCCESS) return BN_FAILURE;
@@ -336,7 +336,7 @@ int main() {
     for (size_t i = 0; i < n; i++)
       s_j[i] = s[i][j];
 
-    if (round2(q, p, g, t, n, A, s_j, j+1, complaints[j]) != 1) return EXIT_FAILURE;
+    if (round2(q, p, g, t, n, A, s_j, j+1, complaints[j]) != BN_SUCCESS) return EXIT_FAILURE;
   }
 
   BIGNUM* reveals[n][n];
