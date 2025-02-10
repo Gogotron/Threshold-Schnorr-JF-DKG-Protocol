@@ -302,6 +302,7 @@ int main() {
   size_t t = 3;
   size_t n = 5;
 
+  /* Round 1 */
   BIGNUM* A[n][t+1];
   BIGNUM* s[n][n];
   for (size_t i = 0; i < n; i++) {
@@ -328,6 +329,7 @@ int main() {
     }
   }
 
+  /* Round 2 */
   bool complaints[n][n];
   for (size_t i = 0; i < n; i++)
     for (size_t j = 0; j < n; j++)
@@ -344,6 +346,7 @@ int main() {
         printf("P_%ld complains against P_%ld\n", j, i);
   }
 
+  /* Round 3 */
   BIGNUM* reveals[n][n];
   for (size_t i = 0; i < n; i++) {
     bool complaints_i[n];
@@ -364,6 +367,7 @@ int main() {
     }
   }
 
+  /* Final computations */
   BIGNUM* pub_val[n][t+1];
   BIGNUM* share[n];
   for (size_t j = 0; j < n; j++) {
