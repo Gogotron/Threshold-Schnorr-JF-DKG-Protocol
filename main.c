@@ -361,5 +361,20 @@ int main() {
     round4(q, p, g, t, n, A, s_j, complaints, reveals, pub_verif[j], share[j]);
   }
 
+  BN_free(q);
+  BN_free(p);
+  BN_free(g);
+  for (size_t i = 0; i < n; i++)
+    for (size_t k = 0; k <= t; k++)
+      BN_free(A[i][k]);
+  for (size_t i = 0; i < n; i++)
+    for (size_t j = 0; j < n; j++)
+      BN_free(s[i][j]);
+  for (size_t j = 0; j < n; j++)
+    BN_free(share[j]);
+  for (size_t j = 0; j < n; j++)
+    for (size_t k = 0; k <= t; k++)
+      BN_free(pub_verif[j][k]);
+
   return EXIT_SUCCESS;
 }
