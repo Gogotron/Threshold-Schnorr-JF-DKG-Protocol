@@ -10,7 +10,7 @@
 #define BN_FAILURE 0
 
 
-void poly_free(BIGNUM** poly, size_t d) {
+void poly_free(BIGNUM* poly[], size_t d) {
   for (size_t i = 0; i <= d; i++) {
     BN_free(poly[i]);
   }
@@ -41,7 +41,7 @@ BIGNUM** poly_alloc(size_t d) {
 }
 
 
-int poly_rand(BIGNUM** poly, size_t d, BIGNUM* q) {
+int poly_rand(BIGNUM* poly[], size_t d, BIGNUM* q) {
   for (size_t i = 0; i < d; i++) {
     if (BN_rand_range(poly[i], q) != BN_SUCCESS) return BN_FAILURE;
   }
@@ -55,7 +55,7 @@ int poly_rand(BIGNUM** poly, size_t d, BIGNUM* q) {
 
 
 /* Evaluate poly of degree d at value. */
-int horner (BIGNUM* res, BIGNUM** poly, size_t d, BIGNUM* value, BIGNUM* q) {
+int horner (BIGNUM* res, BIGNUM* poly[], size_t d, BIGNUM* value, BIGNUM* q) {
   if (d == 0)
     return BN_copy(res, poly[0]) != NULL ? BN_SUCCESS : BN_FAILURE;
 
@@ -85,7 +85,7 @@ int size2bn (BIGNUM* res, size_t n) {
 
 
 /* The first round of the JF-DKG protocol. All errors immediately return BN_FAILURE, with no memory cleanup. This needs to be changed. */
-int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM** A, BIGNUM** s) {
+int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BIGNUM* s[n]) {
   BIGNUM** poly = poly_alloc(t);
   if (poly == NULL) return BN_FAILURE;
   poly_rand(poly, t, q);
