@@ -289,15 +289,15 @@ int main() {
   /* q divides p-1 and 2 generates the subgroup of Zp of order q */
   const char n1[] = "1559";
   BIGNUM *q = NULL;
-  BN_dec2bn(&q, n1);
+  if (BN_dec2bn(&q, n1) == BN_FAILURE) return EXIT_FAILURE;
 
   const char n2[] = "3119";
   BIGNUM *p = NULL;
-  BN_dec2bn(&p, n2);
+  if (BN_dec2bn(&p, n2) == BN_FAILURE) return EXIT_FAILURE;
 
   const char n3[] = "2";
   BIGNUM *g = NULL;
-  BN_dec2bn(&g, n3);
+  if (BN_dec2bn(&g, n3) == BN_FAILURE) return EXIT_FAILURE;
 
   size_t t = 3;
   size_t n = 5;
