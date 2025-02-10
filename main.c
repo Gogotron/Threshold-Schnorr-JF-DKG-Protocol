@@ -43,10 +43,12 @@ BIGNUM** poly_alloc(size_t d) {
 
 
 int poly_rand(BIGNUM* poly[], size_t d, BIGNUM* q) {
+  /* Initialize random d-1 coefficients. */
   for (size_t i = 0; i < d; i++) {
     if (BN_rand_range(poly[i], q) != BN_SUCCESS) return BN_FAILURE;
   }
-    
+
+  /* Ensure last coefficient is not 0. */
   do {
     if (BN_rand_range(poly[d], q) != BN_SUCCESS) return BN_FAILURE;
   } while (BN_is_zero(poly[d]));
@@ -78,8 +80,8 @@ int horner (BIGNUM* res, BIGNUM* poly[], size_t d, BIGNUM* value, BIGNUM* q) {
 }
 
 
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
 /* Depending on whether we're in big endian or little endian, we use the corresponding (le)bin2bn function. */
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
 int size2bn (BIGNUM* res, size_t n) {
   return BN_lebin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? BN_SUCCESS : BN_FAILURE;
 }
@@ -105,6 +107,7 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BI
 
   poly_rand(poly, t, q);
 
+  /* Compute A_ik */
   for (size_t k = 0; k <= t; k++) {
     /* A_ik = g ^ a_ik mod p */
     if (BN_mod_exp(A_k, g, poly[k], p, ctx) != BN_SUCCESS) goto err;
@@ -112,6 +115,7 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BI
     if (BN_copy(A[k], A_k) == NULL) goto err;
   }
 
+  /* Compute s_ij */
   for (size_t j = 1; j <= n; j++) {
     /* s_ij = f_i(j) mod q */
     if (size2bn(BN_j, j) != BN_SUCCESS) goto err;
@@ -174,6 +178,7 @@ int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
       if (BN_mod_mul(exponent, exponent, BN_j, q, ctx) != BN_SUCCESS) goto err;
     }
 
+    /* Check equality (3) LHS=RHS. */
     if (BN_cmp(LHS, RHS) != 0) {
       /* Complaint */
       complaints[i] = true;
@@ -231,6 +236,7 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
   {
     bool qual[n];
 
+    /* Compute the set QUAL */
     for (size_t i = 0; i < n; i++) {
       qual[i] = true;
 
@@ -269,6 +275,7 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
       }
     }
 
+    /* Compute public A_k values. */
     for (size_t k = 0; k <= t; k++) {
       if (BN_one(pub_val[k]) != BN_SUCCESS) goto err;
       for (size_t i = 0; i < n; i++) {
@@ -278,6 +285,7 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
       }
     }
 
+    /* Compute private share of the secret. */
     BN_zero(share);
     for (size_t i = 0; i < n; i++) {
       if (qual[i]) {
