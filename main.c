@@ -10,15 +10,6 @@
 #define BN_FAILURE 0
 
 
-void poly_free(BIGNUM* poly[], size_t d) {
-  for (size_t i = 0; i <= d; i++) {
-    BN_free(poly[i]);
-  }
-
-  free(poly);
-}
-
-
 /* Allocate a polynomial of degree d. The 0 polynomial cannot be represented this way, since it has negative degree. */
 BIGNUM** poly_alloc(size_t d) {
   BIGNUM** poly = malloc(sizeof(BIGNUM*) * (d + 1));
@@ -39,6 +30,15 @@ BIGNUM** poly_alloc(size_t d) {
     BN_free(poly[j]);
   free(poly);
   return NULL;
+}
+
+
+void poly_free(BIGNUM* poly[], size_t d) {
+  for (size_t i = 0; i <= d; i++) {
+    BN_free(poly[i]);
+  }
+
+  free(poly);
 }
 
 
