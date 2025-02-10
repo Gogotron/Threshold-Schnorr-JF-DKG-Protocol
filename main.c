@@ -105,21 +105,11 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BI
 
   poly_rand(poly, t, q);
 
-  //for (size_t k = 0; k <= t; k++) {
-  //  char* coeff = BN_bn2dec(poly[k]);
-  //  printf("a_%ld : %s\n", k, coeff);
-  //  OPENSSL_free(coeff);
-  //}
-
   for (size_t k = 0; k <= t; k++) {
     /* A_ik = g ^ a_ik mod p */
     if (BN_mod_exp(A_k, g, poly[k], p, ctx) != BN_SUCCESS) goto err;
     /* Broadcast A_ik */
     if (BN_copy(A[k], A_k) == NULL) goto err;
-
-    //char* digits = BN_bn2dec(A_k);
-    //printf("A_%ld : %s\n", k, digits);
-    //OPENSSL_free(digits);
   }
 
   for (size_t j = 1; j <= n; j++) {
@@ -128,10 +118,6 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BI
     if (horner(s_j, poly, t, BN_j, q) != BN_SUCCESS) goto err;
     /* Send s_ij secretly */
     if (BN_copy(s[j-1], s_j) == NULL) goto err;
-
-    //char* digits = BN_bn2dec(s_j);
-    //printf("s_%ld : %s\n", j, digits);
-    //OPENSSL_free(digits);
   }
 
   poly_free(poly, t);
