@@ -14,6 +14,7 @@ void poly_free(BIGNUM* poly[], size_t d) {
   for (size_t i = 0; i <= d; i++) {
     BN_free(poly[i]);
   }
+
   free(poly);
 }
 
@@ -56,19 +57,24 @@ int poly_rand(BIGNUM* poly[], size_t d, BIGNUM* q) {
 
 /* Evaluate poly of degree d at value. */
 int horner (BIGNUM* res, BIGNUM* poly[], size_t d, BIGNUM* value, BIGNUM* q) {
-  if (d == 0)
-    return BN_copy(res, poly[0]) != NULL ? BN_SUCCESS : BN_FAILURE;
-
-  if (BN_copy(res, poly[d]) == NULL) return BN_FAILURE;
   BN_CTX* ctx = BN_CTX_new();
-  if (ctx == NULL) return BN_FAILURE;
+
+  if (ctx == NULL) goto err;
+
+  if (BN_copy(res, poly[d]) == NULL) goto err;
   for (size_t i = 1; i <= d; i++) {
-    if (BN_mod_mul(res, res, value, q, ctx) != BN_SUCCESS) return BN_FAILURE;
-    if (BN_mod_add(res, res, poly[d - i], q, ctx) != BN_SUCCESS) return BN_FAILURE;
+    if (BN_mod_mul(res, res, value, q, ctx) != BN_SUCCESS) goto err;
+    if (BN_mod_add(res, res, poly[d - i], q, ctx) != BN_SUCCESS) goto err;
   }
+
   BN_CTX_free(ctx);
 
   return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+
+  return BN_FAILURE;
 }
 
 
@@ -84,10 +90,19 @@ int size2bn (BIGNUM* res, size_t n) {
 #endif
 
 
-/* The first round of the JF-DKG protocol. All errors immediately return BN_FAILURE, with no memory cleanup. This needs to be changed. */
 int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BIGNUM* s[n]) {
   BIGNUM** poly = poly_alloc(t);
-  if (poly == NULL) return BN_FAILURE;
+  BIGNUM* A_k = BN_new();
+  BN_CTX* ctx = BN_CTX_new();
+  BIGNUM* s_j = BN_new();
+  BIGNUM* BN_j = BN_new();
+
+  if (poly == NULL) goto err;
+  if (A_k == NULL) goto err;
+  if (ctx == NULL) goto err;
+  if (s_j == NULL) goto err;
+  if (BN_j == NULL) goto err;
+
   poly_rand(poly, t, q);
 
   //for (size_t k = 0; k <= t; k++) {
@@ -96,80 +111,81 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BI
   //  OPENSSL_free(coeff);
   //}
 
-  BIGNUM* A_k = BN_new();
-  if (A_k == NULL) return BN_FAILURE;
-  BN_CTX* ctx = BN_CTX_new();
-  if (ctx == NULL) return BN_FAILURE;
   for (size_t k = 0; k <= t; k++) {
     /* A_ik = g ^ a_ik mod p */
-    if (BN_mod_exp(A_k, g, poly[k], p, ctx) != BN_SUCCESS) return BN_FAILURE;
+    if (BN_mod_exp(A_k, g, poly[k], p, ctx) != BN_SUCCESS) goto err;
     /* Broadcast A_ik */
-    if (BN_copy(A[k], A_k) == NULL) return BN_FAILURE;
+    if (BN_copy(A[k], A_k) == NULL) goto err;
 
     //char* digits = BN_bn2dec(A_k);
     //printf("A_%ld : %s\n", k, digits);
     //OPENSSL_free(digits);
   }
-  BN_CTX_free(ctx);
-  BN_free(A_k);
 
-  BIGNUM* s_j = BN_new();
-  if (s_j == NULL) return BN_FAILURE;
-  BIGNUM* BN_j = BN_new();
-  if (BN_j == NULL) return BN_FAILURE;
   for (size_t j = 1; j <= n; j++) {
     /* s_ij = f_i(j) mod q */
-    if (size2bn(BN_j, j) != BN_SUCCESS) return BN_FAILURE;
-    if (horner(s_j, poly, t, BN_j, q) != BN_SUCCESS) return BN_FAILURE;
+    if (size2bn(BN_j, j) != BN_SUCCESS) goto err;
+    if (horner(s_j, poly, t, BN_j, q) != BN_SUCCESS) goto err;
     /* Send s_ij secretly */
-    if (BN_copy(s[j-1], s_j) == NULL) return BN_FAILURE;
+    if (BN_copy(s[j-1], s_j) == NULL) goto err;
 
     //char* digits = BN_bn2dec(s_j);
     //printf("s_%ld : %s\n", j, digits);
     //OPENSSL_free(digits);
   }
+
+  poly_free(poly, t);
+  BN_CTX_free(ctx);
+  BN_free(A_k);
   BN_free(BN_j);
   BN_free(s_j);
 
-  poly_free(poly, t);
-
   return BN_SUCCESS;
+
+  err:
+  poly_free(poly, t);
+  BN_CTX_free(ctx);
+  BN_free(A_k);
+  BN_free(BN_j);
+  BN_free(s_j);
+
+  return BN_FAILURE;
 }
 
 
 int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
   BN_CTX* ctx = BN_CTX_new();
-  if (ctx == NULL) return BN_FAILURE;
   BIGNUM* BN_j = BN_new();
-  if (BN_j == NULL) return BN_FAILURE;
-  if (size2bn(BN_j, j) != BN_SUCCESS) return BN_FAILURE;
-
   BIGNUM* LHS = BN_new();
-  if (LHS == NULL) return BN_FAILURE;
   BIGNUM* RHS = BN_new();
-  if (RHS == NULL) return BN_FAILURE;
-
   BIGNUM* exponent = BN_new();
-  if (exponent == NULL) return BN_FAILURE;
   BIGNUM* power = BN_new();
-  if (power == NULL) return BN_FAILURE;
+
+  if (ctx == NULL) goto err;
+  if (BN_j == NULL) goto err;
+  if (LHS == NULL) goto err;
+  if (RHS == NULL) goto err;
+  if (exponent == NULL) goto err;
+  if (power == NULL) goto err;
+
+  if (size2bn(BN_j, j) != BN_SUCCESS) goto err;
 
   for (size_t i = 0; i < n; i++) {
     /* Verfify equality (3) and broadcast any complaints. */
     /* LHS = g ^ s_ij mod p */
-    if (BN_mod_exp(LHS, g, s[i], p, ctx) != BN_SUCCESS) return BN_FAILURE;
+    if (BN_mod_exp(LHS, g, s[i], p, ctx) != BN_SUCCESS) goto err;
 
-    if (BN_one(RHS) != BN_SUCCESS) return BN_FAILURE;
-    if (BN_one(exponent) != BN_SUCCESS) return BN_FAILURE;
+    if (BN_one(RHS) != BN_SUCCESS) goto err;
+    if (BN_one(exponent) != BN_SUCCESS) goto err;
     for (size_t k = 0; k <= t; k++) {
       /* Consecutive multiplication of (A_ik)^(j^k) terms */
       /* power = (A_ik)^(j^k) */
-      if (BN_mod_exp(power, A[i][k], exponent, p, ctx) != BN_SUCCESS) return BN_FAILURE;
+      if (BN_mod_exp(power, A[i][k], exponent, p, ctx) != BN_SUCCESS) goto err;
       /* RHS *= power */
-      if (BN_mod_mul(RHS, RHS, power, p, ctx) != BN_SUCCESS) return BN_FAILURE;
+      if (BN_mod_mul(RHS, RHS, power, p, ctx) != BN_SUCCESS) goto err;
 
       /* exponent *= j */
-      if (BN_mod_mul(exponent, exponent, BN_j, q, ctx) != BN_SUCCESS) return BN_FAILURE;
+      if (BN_mod_mul(exponent, exponent, BN_j, q, ctx) != BN_SUCCESS) goto err;
     }
 
     if (BN_cmp(LHS, RHS) != 0) {
@@ -186,6 +202,16 @@ int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
   BN_free(exponent);
 
   return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+  BN_free(BN_j);
+  BN_free(LHS);
+  BN_free(RHS);
+  BN_free(power);
+  BN_free(exponent);
+
+  return BN_FAILURE;
 }
 
 
@@ -203,85 +229,95 @@ int round3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
 
 int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], BIGNUM* pub_val[t+1], BIGNUM* share) {
   BN_CTX* ctx = BN_CTX_new();
-  if (ctx == NULL) return BN_FAILURE;
   BIGNUM* BN_j = BN_new();
-  if (BN_j == NULL) return BN_FAILURE;
-
   BIGNUM* LHS = BN_new();
-  if (LHS == NULL) return BN_FAILURE;
   BIGNUM* RHS = BN_new();
-  if (RHS == NULL) return BN_FAILURE;
-
   BIGNUM* exponent = BN_new();
-  if (exponent == NULL) return BN_FAILURE;
   BIGNUM* power = BN_new();
-  if (power == NULL) return BN_FAILURE;
 
-  bool qual[n];
+  if (ctx == NULL) goto err;
+  if (BN_j == NULL) goto err;
+  if (LHS == NULL) goto err;
+  if (RHS == NULL) goto err;
+  if (exponent == NULL) goto err;
+  if (power == NULL) goto err;
 
-  for (size_t i = 0; i < n; i++) {
-    qual[i] = true;
+  {
+    bool qual[n];
 
-    for (size_t j = 0; j < n; j++) {
-      if (complaints[j][i]) {
-        if (reveals[i][j] == NULL) {
-          /* disqual */
-          qual[i] = false;
-          break;
+    for (size_t i = 0; i < n; i++) {
+      qual[i] = true;
+
+      for (size_t j = 0; j < n; j++) {
+        if (complaints[j][i]) {
+          if (reveals[i][j] == NULL) {
+            /* disqual */
+            qual[i] = false;
+            break;
+          }
+
+          if (size2bn(BN_j, j) != BN_SUCCESS) goto err;
+
+          /* LHS = g ^ s_ij mod p */
+          if (BN_mod_exp(LHS, g, reveals[i][j], p, ctx) != BN_SUCCESS) goto err;
+
+          if (BN_one(RHS) != BN_SUCCESS) goto err;
+          if (BN_one(exponent) != BN_SUCCESS) goto err;
+          for (size_t k = 0; k <= t; k++) {
+            /* Consecutive multiplication of (A_ik)^(j^k) terms */
+            /* power = (A_ik)^(j^k) */
+            if (BN_mod_exp(power, A[i][k], exponent, p, ctx) != BN_SUCCESS) goto err;
+            /* RHS *= power */
+            if (BN_mod_mul(RHS, RHS, power, p, ctx) != BN_SUCCESS) goto err;
+
+            /* exponent *= j */
+            if (BN_mod_mul(exponent, exponent, BN_j, q, ctx) != BN_SUCCESS) goto err;
+          }
+
+          if (BN_cmp(LHS, RHS) != 0) {
+            /* disqual */
+            qual[i] = false;
+            break;
+          }
         }
+      }
+    }
 
-        if (size2bn(BN_j, j) != BN_SUCCESS) return BN_FAILURE;
-
-        /* LHS = g ^ s_ij mod p */
-        if (BN_mod_exp(LHS, g, reveals[i][j], p, ctx) != BN_SUCCESS) return BN_FAILURE;
-
-        if (BN_one(RHS) != BN_SUCCESS) return BN_FAILURE;
-        if (BN_one(exponent) != BN_SUCCESS) return BN_FAILURE;
-        for (size_t k = 0; k <= t; k++) {
-          /* Consecutive multiplication of (A_ik)^(j^k) terms */
-          /* power = (A_ik)^(j^k) */
-          if (BN_mod_exp(power, A[i][k], exponent, p, ctx) != BN_SUCCESS) return BN_FAILURE;
-          /* RHS *= power */
-          if (BN_mod_mul(RHS, RHS, power, p, ctx) != BN_SUCCESS) return BN_FAILURE;
-
-          /* exponent *= j */
-          if (BN_mod_mul(exponent, exponent, BN_j, q, ctx) != BN_SUCCESS) return BN_FAILURE;
+    for (size_t k = 0; k <= t; k++) {
+      if (BN_one(pub_val[k]) != BN_SUCCESS) goto err;
+      for (size_t i = 0; i < n; i++) {
+        if (qual[i]) {
+          if(BN_mod_mul(pub_val[k], pub_val[k], A[i][k], p, ctx) != BN_SUCCESS) goto err;
         }
+      }
+    }
 
-        if (BN_cmp(LHS, RHS) != 0) {
-          /* disqual */
-          qual[i] = false;
-          break;
-        }
+    BN_zero(share);
+    for (size_t i = 0; i < n; i++) {
+      if (qual[i]) {
+        if(BN_mod_add(share, share, s[i], q, ctx) != BN_SUCCESS) goto err;
       }
     }
   }
 
+  BN_CTX_free(ctx);
   BN_free(BN_j);
   BN_free(LHS);
   BN_free(RHS);
   BN_free(power);
   BN_free(exponent);
 
-  for (size_t k = 0; k <= t; k++) {
-    if (BN_one(pub_val[k]) != BN_SUCCESS) return BN_FAILURE;
-    for (size_t i = 0; i < n; i++) {
-      if (qual[i]) {
-        if(BN_mod_mul(pub_val[k], pub_val[k], A[i][k], p, ctx) != BN_SUCCESS) return BN_FAILURE;
-      }
-    }
-  }
-
-  BN_zero(share);
-  for (size_t i = 0; i < n; i++) {
-    if (qual[i]) {
-      if(BN_mod_add(share, share, s[i], q, ctx) != BN_SUCCESS) return BN_FAILURE;
-    }
-  }
-
-  BN_CTX_free(ctx);
-
   return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+  BN_free(BN_j);
+  BN_free(LHS);
+  BN_free(RHS);
+  BN_free(power);
+  BN_free(exponent);
+
+  return BN_FAILURE;
 }
 
 
