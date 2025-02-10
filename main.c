@@ -138,10 +138,6 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BI
 
 
 int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
-  BIGNUM* p_moins1 = BN_dup(p);
-  if (p_moins1 == NULL) return BN_FAILURE;
-  BN_sub_word(p_moins1, 1);
-
   BN_CTX* ctx = BN_CTX_new();
   if (ctx == NULL) return BN_FAILURE;
   BIGNUM* BN_j = BN_new();
@@ -173,7 +169,7 @@ int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
       if (BN_mod_mul(RHS, RHS, power, p, ctx) != BN_SUCCESS) return BN_FAILURE;
 
       /* exponent *= j */
-      if (BN_mod_mul(exponent, exponent, BN_j, p_moins1, ctx) != BN_SUCCESS) return BN_FAILURE;
+      if (BN_mod_mul(exponent, exponent, BN_j, q, ctx) != BN_SUCCESS) return BN_FAILURE;
     }
 
     if (BN_cmp(LHS, RHS) != 0) {
@@ -182,7 +178,6 @@ int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
     }
   }
 
-  BN_free(p_moins1);
   BN_CTX_free(ctx);
   BN_free(BN_j);
   BN_free(LHS);
@@ -207,10 +202,6 @@ int round3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
 
 
 int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], BIGNUM* pub_val[t+1], BIGNUM* share) {
-  BIGNUM* p_moins1 = BN_dup(p);
-  if (p_moins1 == NULL) return BN_FAILURE;
-  BN_sub_word(p_moins1, 1);
-
   BN_CTX* ctx = BN_CTX_new();
   if (ctx == NULL) return BN_FAILURE;
   BIGNUM* BN_j = BN_new();
@@ -254,7 +245,7 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
           if (BN_mod_mul(RHS, RHS, power, p, ctx) != BN_SUCCESS) return BN_FAILURE;
 
           /* exponent *= j */
-          if (BN_mod_mul(exponent, exponent, BN_j, p_moins1, ctx) != BN_SUCCESS) return BN_FAILURE;
+          if (BN_mod_mul(exponent, exponent, BN_j, q, ctx) != BN_SUCCESS) return BN_FAILURE;
         }
 
         if (BN_cmp(LHS, RHS) != 0) {
@@ -266,7 +257,6 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
     }
   }
 
-  BN_free(p_moins1);
   BN_free(BN_j);
   BN_free(LHS);
   BN_free(RHS);
