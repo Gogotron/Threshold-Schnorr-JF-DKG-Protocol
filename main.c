@@ -6,6 +6,10 @@
 #include <endian.h>
 
 
+#define BN_SUCCESS 1
+#define BN_FAILURE 0
+
+
 void poly_free(BIGNUM** poly, size_t d) {
   for (size_t i = 0; i <= d; i++) {
     BN_free(poly[i]);
@@ -39,53 +43,51 @@ BIGNUM** poly_alloc(size_t d) {
 
 int poly_rand(BIGNUM** poly, size_t d, BIGNUM* q) {
   for (size_t i = 0; i < d; i++) {
-    if (BN_rand_range(poly[i], q) != 1)
-      return 0;
+    if (BN_rand_range(poly[i], q) != BN_SUCCESS) return BN_FAILURE;
   }
     
   do {
-    if (BN_rand_range(poly[d], q) != 1)
-      return 0;
+    if (BN_rand_range(poly[d], q) != BN_SUCCESS) return BN_FAILURE;
   } while (BN_is_zero(poly[d]));
 
-  return 1;
+  return BN_SUCCESS;
 }
 
 
 /* Evaluate poly of degree d at value. */
 int horner (BIGNUM* res, BIGNUM** poly, size_t d, BIGNUM* value, BIGNUM* q) {
   if (d == 0)
-    return BN_copy(res, poly[0]) != NULL ? 1 : 0;
+    return BN_copy(res, poly[0]) != NULL ? BN_SUCCESS : BN_FAILURE;
 
-  if (BN_copy(res, poly[d]) == NULL) return 0;
+  if (BN_copy(res, poly[d]) == NULL) return BN_FAILURE;
   BN_CTX* ctx = BN_CTX_new();
-  if (ctx == NULL) return 0;
+  if (ctx == NULL) return BN_FAILURE;
   for (size_t i = 1; i <= d; i++) {
-    if (BN_mod_mul(res, res, value, q, ctx) != 1) return 0;
-    if (BN_mod_add(res, res, poly[d - i], q, ctx) != 1) return 0;
+    if (BN_mod_mul(res, res, value, q, ctx) != BN_SUCCESS) return BN_FAILURE;
+    if (BN_mod_add(res, res, poly[d - i], q, ctx) != BN_SUCCESS) return BN_FAILURE;
   }
   BN_CTX_free(ctx);
 
-  return 1;
+  return BN_SUCCESS;
 }
 
 
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
 /* Depending on whether we're in big endian or little endian, we use the corresponding (le)bin2bn function. */
 int size2bn (BIGNUM* res, size_t n) {
-  return BN_lebin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? 1 : 0;
+  return BN_lebin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? BN_SUCCESS : BN_FAILURE;
 }
 #else
 int size2bn (BIGNUM* res, size_t n) {
-  return BN_bin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? 1 : 0;
+  return BN_bin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? BN_SUCCESS : BN_FAILURE;
 }
 #endif
 
 
-/* The first round of the JF-DKG protocol. All errors immediately return 0, with no memory cleanup. This needs to be changed. */
+/* The first round of the JF-DKG protocol. All errors immediately return BN_FAILURE, with no memory cleanup. This needs to be changed. */
 int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM** A, BIGNUM** s) {
   BIGNUM** poly = poly_alloc(t);
-  if (poly == NULL) return 0;
+  if (poly == NULL) return BN_FAILURE;
   poly_rand(poly, t, q);
 
   //for (size_t k = 0; k <= t; k++) {
@@ -95,14 +97,14 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM** A, BIGN
   //}
 
   BIGNUM* A_k = BN_new();
-  if (A_k == NULL) return 0;
+  if (A_k == NULL) return BN_FAILURE;
   BN_CTX* ctx = BN_CTX_new();
-  if (ctx == NULL) return 0;
+  if (ctx == NULL) return BN_FAILURE;
   for (size_t k = 0; k <= t; k++) {
     /* A_ik = g ^ a_ik mod p */
-    if (BN_mod_exp(A_k, g, poly[k], p, ctx) != 1) return 0;
+    if (BN_mod_exp(A_k, g, poly[k], p, ctx) != BN_SUCCESS) return BN_FAILURE;
     /* Broadcast A_ik */
-    if (BN_copy(A[k], A_k) == NULL) return 0;
+    if (BN_copy(A[k], A_k) == NULL) return BN_FAILURE;
 
     //char* digits = BN_bn2dec(A_k);
     //printf("A_%ld : %s\n", k, digits);
@@ -112,15 +114,15 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM** A, BIGN
   BN_free(A_k);
 
   BIGNUM* s_j = BN_new();
-  if (s_j == NULL) return 0;
+  if (s_j == NULL) return BN_FAILURE;
   BIGNUM* BN_j = BN_new();
-  if (BN_j == NULL) return 0;
+  if (BN_j == NULL) return BN_FAILURE;
   for (size_t j = 1; j <= n; j++) {
     /* s_ij = f_i(j) mod q */
-    if (size2bn(BN_j, j) != 1) return 0;
-    if (horner(s_j, poly, t, BN_j, q) != 1) return 0;
+    if (size2bn(BN_j, j) != BN_SUCCESS) return BN_FAILURE;
+    if (horner(s_j, poly, t, BN_j, q) != BN_SUCCESS) return BN_FAILURE;
     /* Send s_ij secretly */
-    if (BN_copy(s[j-1], s_j) == NULL) return 0;
+    if (BN_copy(s[j-1], s_j) == NULL) return BN_FAILURE;
 
     //char* digits = BN_bn2dec(s_j);
     //printf("s_%ld : %s\n", j, digits);
@@ -131,47 +133,47 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM** A, BIGN
 
   poly_free(poly, t);
 
-  return 1;
+  return BN_SUCCESS;
 }
 
 
 int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
   BIGNUM* p_moins1 = BN_dup(p);
-  if (p_moins1 == NULL) return 0;
+  if (p_moins1 == NULL) return BN_FAILURE;
   BN_sub_word(p_moins1, 1);
 
   BN_CTX* ctx = BN_CTX_new();
-  if (ctx == NULL) return 0;
+  if (ctx == NULL) return BN_FAILURE;
   BIGNUM* BN_j = BN_new();
-  if (BN_j == NULL) return 0;
-  if (size2bn(BN_j, j) != 1) return 0;
+  if (BN_j == NULL) return BN_FAILURE;
+  if (size2bn(BN_j, j) != 1) return BN_FAILURE;
 
   BIGNUM* LHS = BN_new();
-  if (LHS == NULL) return 0;
+  if (LHS == NULL) return BN_FAILURE;
   BIGNUM* RHS = BN_new();
-  if (RHS == NULL) return 0;
+  if (RHS == NULL) return BN_FAILURE;
 
   BIGNUM* exponent = BN_new();
-  if (exponent == NULL) return 0;
+  if (exponent == NULL) return BN_FAILURE;
   BIGNUM* power = BN_new();
-  if (power == NULL) return 0;
+  if (power == NULL) return BN_FAILURE;
 
   for (size_t i = 0; i < n; i++) {
     /* Verfify equality (3) and broadcast any complaints. */
     /* LHS = g ^ s_ij mod p */
-    if (BN_mod_exp(LHS, g, s[i], p, ctx) != 1) return 0;
+    if (BN_mod_exp(LHS, g, s[i], p, ctx) != BN_SUCCESS) return BN_FAILURE;
 
-    if (BN_one(RHS) != 1) return 0;
-    if (BN_one(exponent) != 1) return 0;
+    if (BN_one(RHS) != BN_SUCCESS) return BN_FAILURE;
+    if (BN_one(exponent) != BN_SUCCESS) return BN_FAILURE;
     for (size_t k = 0; k <= t; k++) {
       /* Consecutive multiplication of (A_ik)^(j^k) terms */
       /* power = (A_ik)^(j^k) */
-      BN_mod_exp(power, A[i][k], exponent, p, ctx);
+      if (BN_mod_exp(power, A[i][k], exponent, p, ctx) != BN_SUCCESS) return BN_FAILURE;
       /* RHS *= power */
-      BN_mod_mul(RHS, RHS, power, p, ctx);
+      if (BN_mod_mul(RHS, RHS, power, p, ctx) != BN_SUCCESS) return BN_FAILURE;
 
       /* exponent *= j */
-      BN_mod_mul(exponent, exponent, BN_j, p_moins1, ctx);
+      if (BN_mod_mul(exponent, exponent, BN_j, p_moins1, ctx) != BN_SUCCESS) return BN_FAILURE;
     }
 
     if (BN_cmp(LHS, RHS) != 0) {
@@ -189,7 +191,7 @@ int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
   BN_free(power);
   BN_free(exponent);
 
-  return 1;
+  return BN_SUCCESS;
 }
 
 
@@ -201,29 +203,29 @@ int round3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
     }
   }
 
-  return 1;
+  return BN_SUCCESS;
 }
 
 
 int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], BIGNUM* pub_verif[t+1], BIGNUM* share) {
   BIGNUM* p_moins1 = BN_dup(p);
-  if (p_moins1 == NULL) return 0;
+  if (p_moins1 == NULL) return BN_FAILURE;
   BN_sub_word(p_moins1, 1);
 
   BN_CTX* ctx = BN_CTX_new();
-  if (ctx == NULL) return 0;
+  if (ctx == NULL) return BN_FAILURE;
   BIGNUM* BN_j = BN_new();
-  if (BN_j == NULL) return 0;
+  if (BN_j == NULL) return BN_FAILURE;
 
   BIGNUM* LHS = BN_new();
-  if (LHS == NULL) return 0;
+  if (LHS == NULL) return BN_FAILURE;
   BIGNUM* RHS = BN_new();
-  if (RHS == NULL) return 0;
+  if (RHS == NULL) return BN_FAILURE;
 
   BIGNUM* exponent = BN_new();
-  if (exponent == NULL) return 0;
+  if (exponent == NULL) return BN_FAILURE;
   BIGNUM* power = BN_new();
-  if (power == NULL) return 0;
+  if (power == NULL) return BN_FAILURE;
 
   bool qual[n];
 
@@ -238,22 +240,22 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
           break;
         }
 
-        if (size2bn(BN_j, j) != 1) return 0;
+        if (size2bn(BN_j, j) != BN_SUCCESS) return BN_FAILURE;
 
         /* LHS = g ^ s_ij mod p */
-        if (BN_mod_exp(LHS, g, reveals[i][j], p, ctx) != 1) return 0;
+        if (BN_mod_exp(LHS, g, reveals[i][j], p, ctx) != BN_SUCCESS) return BN_FAILURE;
 
-        if (BN_one(RHS) != 1) return 0;
-        if (BN_one(exponent) != 1) return 0;
+        if (BN_one(RHS) != BN_SUCCESS) return BN_FAILURE;
+        if (BN_one(exponent) != BN_SUCCESS) return BN_FAILURE;
         for (size_t k = 0; k <= t; k++) {
           /* Consecutive multiplication of (A_ik)^(j^k) terms */
           /* power = (A_ik)^(j^k) */
-          BN_mod_exp(power, A[i][k], exponent, p, ctx);
+          if (BN_mod_exp(power, A[i][k], exponent, p, ctx) != BN_SUCCESS) return BN_FAILURE;
           /* RHS *= power */
-          BN_mod_mul(RHS, RHS, power, p, ctx);
+          if (BN_mod_mul(RHS, RHS, power, p, ctx) != BN_SUCCESS) return BN_FAILURE;
 
           /* exponent *= j */
-          BN_mod_mul(exponent, exponent, BN_j, p_moins1, ctx);
+          if (BN_mod_mul(exponent, exponent, BN_j, p_moins1, ctx) != BN_SUCCESS) return BN_FAILURE;
         }
 
         if (BN_cmp(LHS, RHS) != 0) {
@@ -273,10 +275,10 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
   BN_free(exponent);
 
   for (size_t k = 0; k <= t; k++) {
-    if (BN_one(pub_verif[k]) != 1) return 0;
+    if (BN_one(pub_verif[k]) != 1) return BN_FAILURE;
     for (size_t i = 0; i < n; i++) {
       if (qual[i]) {
-        if(BN_mod_mul(pub_verif[k], pub_verif[k], A[i][k], p, ctx) != 1) return 0;
+        if(BN_mod_mul(pub_verif[k], pub_verif[k], A[i][k], p, ctx) != BN_SUCCESS) return BN_FAILURE;
       }
     }
   }
@@ -284,13 +286,13 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
   BN_zero(share);
   for (size_t i = 0; i < n; i++) {
     if (qual[i]) {
-      if(BN_mod_add(share, share, s[i], q, ctx) != 1) return 0;
+      if(BN_mod_add(share, share, s[i], q, ctx) != BN_SUCCESS) return BN_FAILURE;
     }
   }
 
   BN_CTX_free(ctx);
 
-  return 1;
+  return BN_SUCCESS;
 }
 
 
@@ -322,7 +324,7 @@ int main() {
       s[i][j] = BN_new();
       if (s[i][j] == NULL) return EXIT_FAILURE;
     }
-    if (round1(q, p, g, t, n, A[i], s[i]) != 1) return EXIT_FAILURE;
+    if (round1(q, p, g, t, n, A[i], s[i]) != BN_SUCCESS) return EXIT_FAILURE;
   }
 
   bool complaints[n][n];
@@ -345,7 +347,7 @@ int main() {
 
     for (size_t j = 0; j < n; j++)
       reveals[i][j] = NULL;
-    round3(n, complaints_i, s[i], reveals[i]);
+    if (round3(n, complaints_i, s[i], reveals[i]) != BN_SUCCESS) return EXIT_FAILURE;
   }
 
   BIGNUM* pub_verif[n][t+1];
@@ -356,12 +358,12 @@ int main() {
       s_j[i] = s[i][j];
 
     share[j] = BN_new();
-    if (share[j] == NULL) return 0;
+    if (share[j] == NULL) return EXIT_FAILURE;
     for (size_t k = 0; k <= t; k++) {
       pub_verif[j][k] = BN_new();
-      if (pub_verif[j][k] == NULL) return 0;
+      if (pub_verif[j][k] == NULL) return EXIT_FAILURE;
     }
-    round4(q, p, g, t, n, A, s_j, complaints, reveals, pub_verif[j], share[j]);
+    if (round4(q, p, g, t, n, A, s_j, complaints, reveals, pub_verif[j], share[j]) != BN_SUCCESS) return EXIT_FAILURE;
   }
 
   BN_free(q);
