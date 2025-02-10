@@ -178,7 +178,6 @@ int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
 
     if (BN_cmp(LHS, RHS) != 0) {
       /* Complaint */
-      printf("P_%ld: Complaint against P_%ld\n", j, i);
       complaints[i] = true;
     }
   }
@@ -324,7 +323,19 @@ int main() {
       s[i][j] = BN_new();
       if (s[i][j] == NULL) return EXIT_FAILURE;
     }
+
     if (round1(q, p, g, t, n, A[i], s[i]) != BN_SUCCESS) return EXIT_FAILURE;
+
+    for (size_t k = 0; k <= t; k++) {
+      printf("P_%ld broadcasts: A_{%ld,%ld}=", i, i, k);
+      if (BN_print_fp(stdout, A[i][k]) != BN_SUCCESS) return EXIT_FAILURE;
+      printf("\n");
+    }
+    for (size_t j = 0; j < n; j++) {
+      printf("P_%ld sends to P_%ld: s_{%ld,%ld}=", i, j, i, j);
+      if (BN_print_fp(stdout, s[i][j]) != BN_SUCCESS) return EXIT_FAILURE;
+      printf("\n");
+    }
   }
 
   bool complaints[n][n];
@@ -337,6 +348,10 @@ int main() {
       s_j[i] = s[i][j];
 
     if (round2(q, p, g, t, n, A, s_j, j+1, complaints[j]) != BN_SUCCESS) return EXIT_FAILURE;
+
+    for (size_t i = 0; i < n; i++)
+      if (complaints[j][i])
+        printf("P_%ld complains against P_%ld\n", j, i);
   }
 
   BIGNUM* reveals[n][n];
@@ -347,7 +362,16 @@ int main() {
 
     for (size_t j = 0; j < n; j++)
       reveals[i][j] = NULL;
+
     if (round3(n, complaints_i, s[i], reveals[i]) != BN_SUCCESS) return EXIT_FAILURE;
+
+    for (size_t j = 0; j < n; j++) {
+      if (reveals[i][j] != NULL) {
+        printf("P_%ld reveals: s_{%ld,%ld}=", i, i, j);
+        if (BN_print_fp(stdout, reveals[i][j]) != BN_SUCCESS) return EXIT_FAILURE;
+        printf("\n");
+      }
+    }
   }
 
   BIGNUM* pub_verif[n][t+1];
@@ -363,7 +387,17 @@ int main() {
       pub_verif[j][k] = BN_new();
       if (pub_verif[j][k] == NULL) return EXIT_FAILURE;
     }
+
     if (round4(q, p, g, t, n, A, s_j, complaints, reveals, pub_verif[j], share[j]) != BN_SUCCESS) return EXIT_FAILURE;
+
+    for (size_t k = 0 ; k <= t; k++) {
+      printf("P_%ld calculates public verification value: A_%ld=", j, k);
+      if (BN_print_fp(stdout, pub_verif[j][k]) != BN_SUCCESS) return EXIT_FAILURE;
+      printf("\n");
+    }
+    printf("P_%ld calculates its share of the secret: x_%ld=", j, j);
+    if (BN_print_fp(stdout, share[j]) != BN_SUCCESS) return EXIT_FAILURE;
+    printf("\n");
   }
 
   BN_free(q);
