@@ -353,8 +353,11 @@ int main() {
   if (BN_print_fp(stdout, g) != BN_SUCCESS) return EXIT_FAILURE;
   printf("\n");
 
-  size_t t = 3;
-  size_t n = 5;
+  size_t t = 20;
+  size_t n = 50;
+
+  printf("t=%ld\n", t);
+  printf("n=%ld\n", n);
 
   /* Round 1 */
   BIGNUM* A[n][t+1];
