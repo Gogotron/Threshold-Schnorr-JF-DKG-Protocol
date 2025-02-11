@@ -316,18 +316,42 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
 
 
 int main() {
-  /* q divides p-1 and 2 generates the subgroup of Zp of order q */
-  const char n1[] = "1559";
-  BIGNUM *q = NULL;
-  if (BN_dec2bn(&q, n1) == BN_FAILURE) return EXIT_FAILURE;
+  FILE* fp = fopen("params.txt", "r");
+  if (fp == NULL) return EXIT_FAILURE;
 
-  const char n2[] = "3119";
+  /* q divides p-1 and g generates the subgroup of Zp of order q */
+  char* p_digits = NULL;
+  size_t p_length;
+  if (getline(&p_digits, &p_length, fp) == -1) return EXIT_FAILURE;
   BIGNUM *p = NULL;
-  if (BN_dec2bn(&p, n2) == BN_FAILURE) return EXIT_FAILURE;
+  if (BN_hex2bn(&p, p_digits) == BN_FAILURE) return EXIT_FAILURE;
+  free(p_digits);
 
-  const char n3[] = "2";
+  char* q_digits = NULL;
+  size_t q_length;
+  if (getline(&q_digits, &q_length, fp) == -1) return EXIT_FAILURE;
+  BIGNUM *q = NULL;
+  if (BN_hex2bn(&q, q_digits) == BN_FAILURE) return EXIT_FAILURE;
+  free(q_digits);
+
+  char* g_digits = NULL;
+  size_t g_length;
+  if (getline(&g_digits, &g_length, fp) == -1) return EXIT_FAILURE;
   BIGNUM *g = NULL;
-  if (BN_dec2bn(&g, n3) == BN_FAILURE) return EXIT_FAILURE;
+  if (BN_hex2bn(&g, g_digits) == BN_FAILURE) return EXIT_FAILURE;
+  free(g_digits);
+
+  fclose(fp);
+
+  printf("p=");
+  if (BN_print_fp(stdout, p) != BN_SUCCESS) return EXIT_FAILURE;
+  printf("\n");
+  printf("q=");
+  if (BN_print_fp(stdout, q) != BN_SUCCESS) return EXIT_FAILURE;
+  printf("\n");
+  printf("g=");
+  if (BN_print_fp(stdout, g) != BN_SUCCESS) return EXIT_FAILURE;
+  printf("\n");
 
   size_t t = 3;
   size_t n = 5;

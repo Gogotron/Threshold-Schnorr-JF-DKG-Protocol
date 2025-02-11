@@ -1,3 +1,4 @@
+CPPFLAGS = -D_GNU_SOURCE
 CFLAGS = -Wall -Wextra -std=c11 -O0 -g
 LDFLAGS = -lcrypto
 
@@ -7,7 +8,7 @@ main: main.o
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
 
 main.o: main.c
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
 clean:
 	rm -f test *.o main
