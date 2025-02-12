@@ -10,6 +10,13 @@
 #define BN_FAILURE 0
 
 
+typedef struct group_t {
+  BIGNUM* p;
+  BIGNUM* q;
+  BIGNUM* g;
+} group_t;
+
+
 /* Allocate a polynomial of degree d. The 0 polynomial cannot be represented this way, since it has negative degree. */
 BIGNUM** poly_alloc(size_t d) {
   BIGNUM** poly = malloc(sizeof(BIGNUM*) * (d + 1));
@@ -92,7 +99,7 @@ int size2bn (BIGNUM* res, size_t n) {
 #endif
 
 
-int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BIGNUM* s[n]) {
+int round1(group_t group, size_t t, size_t n, BIGNUM* A[n], BIGNUM* s[n]) {
   BIGNUM** poly = poly_alloc(t);
   BIGNUM* A_k = BN_new();
   BN_CTX* ctx = BN_CTX_new();
@@ -105,12 +112,12 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BI
   if (s_j == NULL) goto err;
   if (BN_j == NULL) goto err;
 
-  poly_rand(poly, t, q);
+  poly_rand(poly, t, group.q);
 
   /* Compute A_ik */
   for (size_t k = 0; k <= t; k++) {
     /* A_ik = g ^ a_ik mod p */
-    if (BN_mod_exp(A_k, g, poly[k], p, ctx) != BN_SUCCESS) goto err;
+    if (BN_mod_exp(A_k, group.g, poly[k], group.p, ctx) != BN_SUCCESS) goto err;
     /* Broadcast A_ik */
     if (BN_copy(A[k], A_k) == NULL) goto err;
   }
@@ -119,7 +126,7 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BI
   for (size_t j = 1; j <= n; j++) {
     /* s_ij = f_i(j) mod q */
     if (size2bn(BN_j, j) != BN_SUCCESS) goto err;
-    if (horner(s_j, poly, t, BN_j, q) != BN_SUCCESS) goto err;
+    if (horner(s_j, poly, t, BN_j, group.q) != BN_SUCCESS) goto err;
     /* Send s_ij secretly */
     if (BN_copy(s[j-1], s_j) == NULL) goto err;
   }
@@ -143,7 +150,7 @@ int round1(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n], BI
 }
 
 
-int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
+int round2(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
   BN_CTX* ctx = BN_CTX_new();
   BIGNUM* BN_j = BN_new();
   BIGNUM* LHS = BN_new();
@@ -163,19 +170,19 @@ int round2(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
   for (size_t i = 0; i < n; i++) {
     /* Verfify equality (3) and broadcast any complaints. */
     /* LHS = g ^ s_ij mod p */
-    if (BN_mod_exp(LHS, g, s[i], p, ctx) != BN_SUCCESS) goto err;
+    if (BN_mod_exp(LHS, group.g, s[i], group.p, ctx) != BN_SUCCESS) goto err;
 
     if (BN_one(RHS) != BN_SUCCESS) goto err;
     if (BN_one(exponent) != BN_SUCCESS) goto err;
     for (size_t k = 0; k <= t; k++) {
       /* Consecutive multiplication of (A_ik)^(j^k) terms */
       /* power = (A_ik)^(j^k) */
-      if (BN_mod_exp(power, A[i][k], exponent, p, ctx) != BN_SUCCESS) goto err;
+      if (BN_mod_exp(power, A[i][k], exponent, group.p, ctx) != BN_SUCCESS) goto err;
       /* RHS *= power */
-      if (BN_mod_mul(RHS, RHS, power, p, ctx) != BN_SUCCESS) goto err;
+      if (BN_mod_mul(RHS, RHS, power, group.p, ctx) != BN_SUCCESS) goto err;
 
       /* exponent *= j */
-      if (BN_mod_mul(exponent, exponent, BN_j, q, ctx) != BN_SUCCESS) goto err;
+      if (BN_mod_mul(exponent, exponent, BN_j, group.q, ctx) != BN_SUCCESS) goto err;
     }
 
     /* Check equality (3) LHS=RHS. */
@@ -218,7 +225,7 @@ int round3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
 }
 
 
-int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], BIGNUM* pub_val[t+1], BIGNUM* share) {
+int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], BIGNUM* pub_val[t+1], BIGNUM* share) {
   BN_CTX* ctx = BN_CTX_new();
   BIGNUM* BN_j = BN_new();
   BIGNUM* LHS = BN_new();
@@ -251,19 +258,19 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
           if (size2bn(BN_j, j) != BN_SUCCESS) goto err;
 
           /* LHS = g ^ s_ij mod p */
-          if (BN_mod_exp(LHS, g, reveals[i][j], p, ctx) != BN_SUCCESS) goto err;
+          if (BN_mod_exp(LHS, group.g, reveals[i][j], group.p, ctx) != BN_SUCCESS) goto err;
 
           if (BN_one(RHS) != BN_SUCCESS) goto err;
           if (BN_one(exponent) != BN_SUCCESS) goto err;
           for (size_t k = 0; k <= t; k++) {
             /* Consecutive multiplication of (A_ik)^(j^k) terms */
             /* power = (A_ik)^(j^k) */
-            if (BN_mod_exp(power, A[i][k], exponent, p, ctx) != BN_SUCCESS) goto err;
+            if (BN_mod_exp(power, A[i][k], exponent, group.p, ctx) != BN_SUCCESS) goto err;
             /* RHS *= power */
-            if (BN_mod_mul(RHS, RHS, power, p, ctx) != BN_SUCCESS) goto err;
+            if (BN_mod_mul(RHS, RHS, power, group.p, ctx) != BN_SUCCESS) goto err;
 
             /* exponent *= j */
-            if (BN_mod_mul(exponent, exponent, BN_j, q, ctx) != BN_SUCCESS) goto err;
+            if (BN_mod_mul(exponent, exponent, BN_j, group.q, ctx) != BN_SUCCESS) goto err;
           }
 
           if (BN_cmp(LHS, RHS) != 0) {
@@ -280,7 +287,7 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
       if (BN_one(pub_val[k]) != BN_SUCCESS) goto err;
       for (size_t i = 0; i < n; i++) {
         if (qual[i]) {
-          if(BN_mod_mul(pub_val[k], pub_val[k], A[i][k], p, ctx) != BN_SUCCESS) goto err;
+          if(BN_mod_mul(pub_val[k], pub_val[k], A[i][k], group.p, ctx) != BN_SUCCESS) goto err;
         }
       }
     }
@@ -289,7 +296,7 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
     BN_zero(share);
     for (size_t i = 0; i < n; i++) {
       if (qual[i]) {
-        if(BN_mod_add(share, share, s[i], q, ctx) != BN_SUCCESS) goto err;
+        if(BN_mod_add(share, share, s[i], group.q, ctx) != BN_SUCCESS) goto err;
       }
     }
   }
@@ -315,42 +322,74 @@ int round4(BIGNUM* q, BIGNUM* p, BIGNUM* g, size_t t, size_t n, BIGNUM* A[n][t+1
 }
 
 
-int main() {
-  FILE* fp = fopen("params.txt", "r");
-  if (fp == NULL) return EXIT_FAILURE;
+group_t group_new() {
+  group_t group;
+  group.p = BN_new();
+  group.q = BN_new();
+  group.g = BN_new();
+
+  return group;
+}
+
+
+int group_load(group_t* group, char* filename) {
+  FILE* fp = NULL;
+  char* p_digits = NULL;
+  char* q_digits = NULL;
+  char* g_digits = NULL;
+
+  fp = fopen(filename, "r");
+  if (fp == NULL) goto err;
 
   /* q divides p-1 and g generates the subgroup of Zp of order q */
-  char* p_digits = NULL;
   size_t p_length;
-  if (getline(&p_digits, &p_length, fp) == -1) return EXIT_FAILURE;
-  BIGNUM *p = NULL;
-  if (BN_hex2bn(&p, p_digits) == BN_FAILURE) return EXIT_FAILURE;
-  free(p_digits);
+  if (getline(&p_digits, &p_length, fp) == -1) goto err;
+  if (BN_hex2bn(&group->p, p_digits) == BN_FAILURE) goto err;
 
-  char* q_digits = NULL;
   size_t q_length;
-  if (getline(&q_digits, &q_length, fp) == -1) return EXIT_FAILURE;
-  BIGNUM *q = NULL;
-  if (BN_hex2bn(&q, q_digits) == BN_FAILURE) return EXIT_FAILURE;
-  free(q_digits);
+  if (getline(&q_digits, &q_length, fp) == -1) goto err;
+  if (BN_hex2bn(&group->q, q_digits) == BN_FAILURE) goto err;
 
-  char* g_digits = NULL;
   size_t g_length;
-  if (getline(&g_digits, &g_length, fp) == -1) return EXIT_FAILURE;
-  BIGNUM *g = NULL;
-  if (BN_hex2bn(&g, g_digits) == BN_FAILURE) return EXIT_FAILURE;
-  free(g_digits);
+  if (getline(&g_digits, &g_length, fp) == -1) goto err;
+  if (BN_hex2bn(&group->g, g_digits) == BN_FAILURE) goto err;
 
+  free(p_digits);
+  free(q_digits);
+  free(g_digits);
   fclose(fp);
 
+  return 1;
+
+  err:
+  free(p_digits);
+  free(q_digits);
+  free(g_digits);
+  fclose(fp);
+
+  return 0;
+}
+
+
+void group_free(group_t group) {
+  BN_free(group.p);
+  BN_free(group.q);
+  BN_free(group.g);
+}
+
+
+int main() {
+  group_t group = group_new();
+  if (group_load(&group, "params.txt") != 0) return EXIT_FAILURE;
+
   printf("p=");
-  if (BN_print_fp(stdout, p) != BN_SUCCESS) return EXIT_FAILURE;
+  if (BN_print_fp(stdout, group.p) != BN_SUCCESS) return EXIT_FAILURE;
   printf("\n");
   printf("q=");
-  if (BN_print_fp(stdout, q) != BN_SUCCESS) return EXIT_FAILURE;
+  if (BN_print_fp(stdout, group.q) != BN_SUCCESS) return EXIT_FAILURE;
   printf("\n");
   printf("g=");
-  if (BN_print_fp(stdout, g) != BN_SUCCESS) return EXIT_FAILURE;
+  if (BN_print_fp(stdout, group.g) != BN_SUCCESS) return EXIT_FAILURE;
   printf("\n");
 
   size_t t = 20;
@@ -372,7 +411,7 @@ int main() {
       if (s[i][j] == NULL) return EXIT_FAILURE;
     }
 
-    if (round1(q, p, g, t, n, A[i], s[i]) != BN_SUCCESS) return EXIT_FAILURE;
+    if (round1(group, t, n, A[i], s[i]) != BN_SUCCESS) return EXIT_FAILURE;
 
     for (size_t k = 0; k <= t; k++) {
       printf("P_%ld broadcasts: A_{%ld,%ld}=", i, i, k);
@@ -396,7 +435,7 @@ int main() {
     for (size_t i = 0; i < n; i++)
       s_j[i] = s[i][j];
 
-    if (round2(q, p, g, t, n, A, s_j, j+1, complaints[j]) != BN_SUCCESS) return EXIT_FAILURE;
+    if (round2(group, t, n, A, s_j, j+1, complaints[j]) != BN_SUCCESS) return EXIT_FAILURE;
 
     for (size_t i = 0; i < n; i++)
       if (complaints[j][i])
@@ -439,7 +478,7 @@ int main() {
       if (pub_val[j][k] == NULL) return EXIT_FAILURE;
     }
 
-    if (round4(q, p, g, t, n, A, s_j, complaints, reveals, pub_val[j], share[j]) != BN_SUCCESS) return EXIT_FAILURE;
+    if (round4(group, t, n, A, s_j, complaints, reveals, pub_val[j], share[j]) != BN_SUCCESS) return EXIT_FAILURE;
 
     printf("P_%ld calculates public value: y=", j);
     if (BN_print_fp(stdout, pub_val[j][0]) != BN_SUCCESS) return EXIT_FAILURE;
@@ -454,9 +493,6 @@ int main() {
     printf("\n");
   }
 
-  BN_free(q);
-  BN_free(p);
-  BN_free(g);
   for (size_t i = 0; i < n; i++)
     for (size_t k = 0; k <= t; k++)
       BN_free(A[i][k]);
@@ -468,6 +504,7 @@ int main() {
   for (size_t j = 0; j < n; j++)
     for (size_t k = 0; k <= t; k++)
       BN_free(pub_val[j][k]);
+  group_free(group);
 
   return EXIT_SUCCESS;
 }
