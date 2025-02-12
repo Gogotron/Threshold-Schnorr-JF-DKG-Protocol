@@ -380,7 +380,7 @@ void group_free(group_t group) {
 
 int main() {
   group_t group = group_new();
-  if (group_load(&group, "params.txt") != 0) return EXIT_FAILURE;
+  if (group_load(&group, "params.txt") != 1) return EXIT_FAILURE;
 
   printf("p=");
   if (BN_print_fp(stdout, group.p) != BN_SUCCESS) return EXIT_FAILURE;
