@@ -10,6 +10,7 @@
 
 
 #define MAX_LINE_LENGTH 4096
+#define MAX_VALUE_LENGTH 1024
 
 
 typedef struct {
@@ -95,17 +96,51 @@ int send_priv(data_t data) {
 }
 
 
-/* TODO */
 int receive_pub(data_t* data) {
   char line[MAX_LINE_LENGTH];
-  /* fileread(line); */
-  /* scanf("%s %ld %ld %s"); */
+  fileread(&broadcast_file, line);
+
+  /* Read type */
+  char typename[10];
+  sscanf(line, "%10s", typename);
+  switch (typename[0]) {
+    case 'V':
+      data->type = VERIF;
+      break;
+
+    case 'S':
+      data->type = SHARE;
+      break;
+
+    case 'C':
+      data->type = COMPLAINT;
+      break;
+
+    default:
+      goto err;
+  }
+
+  /* Read indices */
+  int lead;
+  sscanf(line, "%*s %zu %zu %n", &data->x, &data->y, &lead);
+
+  /* Read bignum */
+  switch (data->type) {
+    case COMPLAINT:
+      data->n = NULL;
+      break;
+
+    default:
+      char digits[MAX_VALUE_LENGTH];
+      if (BN_hex2bn(&data->n, digits+lead) != BN_SUCCESS) goto err;
+  }
 
   return 1;
 
   err:
   return 0;
 }
+
 
 int receive_priv(data_t* data) {
   return 1;
