@@ -39,7 +39,7 @@ static int fileread(netfile_t* netfile, char line[]) {
   if (netfile->position != 0)
     fseek(fp, netfile->position, SEEK_SET);
 
-  char* ret = fgets(line, 100, fp);
+  char* ret = fgets(line, MAX_LINE_LENGTH, fp);
 
   netfile->position = ftell(fp);
 
