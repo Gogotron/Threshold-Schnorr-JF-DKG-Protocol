@@ -19,9 +19,18 @@ typedef struct data_t {
 } data_t;
 
 
+int initialize(size_t* index, size_t n);
+
+
 int send_pub(data_t data);
 
 
-int initialize(size_t* index, size_t n);
+int send_priv(data_t data, size_t dest);
+
+
+int receive_pub(data_t* data);
+
+
+int receive_priv(data_t* data);
 
 #endif /* NETWORK_H */

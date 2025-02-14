@@ -127,8 +127,29 @@ int send_pub(data_t data) {
 }
 
 
-int send_priv(data_t data) {
+int send_priv(data_t data, size_t dest) {
+  char line[MAX_LINE_LENGTH];
+  switch (data.type) {
+    case SHARE:
+      {
+        char* digits = BN_bn2hex(data.n);
+        if (digits == NULL) goto err;
+        printf("P_%ld sends to P_%ld: s_{%ld,%ld}=%s\n", data.x, data.y, data.x, data.y, digits);
+        /* check return value */
+        snprintf(line, MAX_LINE_LENGTH, "SHARE %ld %ld %s\n", data.x, data.y, digits);
+        free(digits);
+      }
+      break;
+
+    default:
+      goto err;
+  }
+  filewrite(private_file_names[dest], line);
+
   return 1;
+
+  err:
+  return 0;
 }
 
 
@@ -179,5 +200,31 @@ int receive_pub(data_t* data) {
 
 
 int receive_priv(data_t* data) {
+  char line[MAX_LINE_LENGTH];
+  fileread(&private_file, line);
+
+  /* Read type */
+  char typename[10];
+  sscanf(line, "%10s", typename);
+  switch (typename[0]) {
+    case 'S':
+      data->type = SHARE;
+      break;
+
+    default:
+      goto err;
+  }
+
+  /* Read indices */
+  int lead;
+  sscanf(line, "%*s %zu %zu %n", &data->x, &data->y, &lead);
+
+  /* Read bignum */
+  char digits[MAX_VALUE_LENGTH];
+  if (BN_hex2bn(&data->n, digits+lead) != BN_SUCCESS) goto err;
+
   return 1;
+
+  err:
+  return 0;
 }
