@@ -50,7 +50,7 @@ static int fileread(netfile_t* netfile, char line[]) {
 }
 
 
-int broadcast(datatype_t type, data_t data) {
+int send_pub(datatype_t type, data_t data) {
   char line[MAX_LINE_LENGTH];
   switch (type) {
     case VERIF:
@@ -90,8 +90,13 @@ int broadcast(datatype_t type, data_t data) {
 }
 
 
+int send_priv(datatype_t type, data_t data) {
+  return 1;
+}
+
+
 /* TODO */
-int receive(datatype_t* type, data_t* data) {
+int receive_pub(datatype_t* type, data_t* data) {
   char line[MAX_LINE_LENGTH];
   /* fileread(line); */
   /* scanf("%s %ld %ld %s"); */
@@ -100,4 +105,8 @@ int receive(datatype_t* type, data_t* data) {
 
   err:
   return 0;
+}
+
+int receive_priv(datatype_t* type, data_t* data) {
+  return 1;
 }

@@ -18,6 +18,6 @@ typedef enum {
 } datatype_t;
 
 
-int broadcast(datatype_t type, data_t data);
+int send_pub(datatype_t type, data_t data);
 
 #endif /* NETWORK_H */
