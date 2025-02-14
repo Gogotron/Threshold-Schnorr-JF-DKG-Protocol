@@ -4,13 +4,6 @@
 #ifndef NETWORK_H
 #define NETWORK_H
 
-typedef struct data_t {
-  size_t x;
-  size_t y;
-  BIGNUM* n;
-} data_t;
-
-
 typedef enum {
   VERIF,
   SHARE,
@@ -18,6 +11,14 @@ typedef enum {
 } datatype_t;
 
 
-int send_pub(datatype_t type, data_t data);
+typedef struct data_t {
+  datatype_t type;
+  size_t x;
+  size_t y;
+  BIGNUM* n;
+} data_t;
+
+
+int send_pub(data_t data);
 
 #endif /* NETWORK_H */

@@ -50,9 +50,9 @@ static int fileread(netfile_t* netfile, char line[]) {
 }
 
 
-int send_pub(datatype_t type, data_t data) {
+int send_pub(data_t data) {
   char line[MAX_LINE_LENGTH];
-  switch (type) {
+  switch (data.type) {
     case VERIF:
       {
         char* digits = BN_bn2hex(data.n);
@@ -90,13 +90,13 @@ int send_pub(datatype_t type, data_t data) {
 }
 
 
-int send_priv(datatype_t type, data_t data) {
+int send_priv(data_t data) {
   return 1;
 }
 
 
 /* TODO */
-int receive_pub(datatype_t* type, data_t* data) {
+int receive_pub(data_t* data) {
   char line[MAX_LINE_LENGTH];
   /* fileread(line); */
   /* scanf("%s %ld %ld %s"); */
@@ -107,6 +107,6 @@ int receive_pub(datatype_t* type, data_t* data) {
   return 0;
 }
 
-int receive_priv(datatype_t* type, data_t* data) {
+int receive_priv(data_t* data) {
   return 1;
 }

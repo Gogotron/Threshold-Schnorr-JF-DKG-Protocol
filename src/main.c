@@ -416,7 +416,7 @@ int main() {
     if (round1(group, t, n, A[i], s[i]) != BN_SUCCESS) return EXIT_FAILURE;
 
     for (size_t k = 0; k <= t; k++) {
-      send_pub(VERIF, (data_t) {i, k, A[i][k]});
+      send_pub((data_t) { VERIF, i, k, A[i][k] });
     }
     for (size_t j = 0; j < n; j++) {
       printf("P_%ld sends to P_%ld: s_{%ld,%ld}=", i, j, i, j);
@@ -439,7 +439,7 @@ int main() {
 
     for (size_t i = 0; i < n; i++)
       if (complaints[j][i]) {
-        send_pub(COMPLAINT, (data_t) {i, j, NULL});
+        send_pub((data_t) { COMPLAINT, i, j, NULL });
       }
   }
 
@@ -457,7 +457,7 @@ int main() {
 
     for (size_t j = 0; j < n; j++) {
       if (reveals[i][j] != NULL) {
-        send_pub(SHARE, (data_t) {i, j, reveals[i][j]});
+        send_pub((data_t) { SHARE, i, j, reveals[i][j] });
       }
     }
   }
