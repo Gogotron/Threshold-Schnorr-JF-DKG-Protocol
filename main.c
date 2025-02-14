@@ -5,6 +5,8 @@
 #include <openssl/bn.h>
 #include <endian.h>
 
+#include "network.h"
+
 
 #define BN_SUCCESS 1
 #define BN_FAILURE 0
@@ -414,9 +416,7 @@ int main() {
     if (round1(group, t, n, A[i], s[i]) != BN_SUCCESS) return EXIT_FAILURE;
 
     for (size_t k = 0; k <= t; k++) {
-      printf("P_%ld broadcasts: A_{%ld,%ld}=", i, i, k);
-      if (BN_print_fp(stdout, A[i][k]) != BN_SUCCESS) return EXIT_FAILURE;
-      printf("\n");
+      broadcast(VERIF, (data_t) {i, k, A[i][k]});
     }
     for (size_t j = 0; j < n; j++) {
       printf("P_%ld sends to P_%ld: s_{%ld,%ld}=", i, j, i, j);
@@ -438,8 +438,9 @@ int main() {
     if (round2(group, t, n, A, s_j, j+1, complaints[j]) != BN_SUCCESS) return EXIT_FAILURE;
 
     for (size_t i = 0; i < n; i++)
-      if (complaints[j][i])
-        printf("P_%ld complains against P_%ld\n", j, i);
+      if (complaints[j][i]) {
+        broadcast(COMPLAINT, (data_t) {i, j, NULL});
+      }
   }
 
   /* Round 3 */
@@ -456,9 +457,7 @@ int main() {
 
     for (size_t j = 0; j < n; j++) {
       if (reveals[i][j] != NULL) {
-        printf("P_%ld reveals: s_{%ld,%ld}=", i, i, j);
-        if (BN_print_fp(stdout, reveals[i][j]) != BN_SUCCESS) return EXIT_FAILURE;
-        printf("\n");
+        broadcast(SHARE, (data_t) {i, j, reveals[i][j]});
       }
     }
   }
