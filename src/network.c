@@ -12,12 +12,17 @@
 #define MAX_LINE_LENGTH 4096
 
 
-const char broadcast_filename[] = "file.txt";
-long int file_position = 0;
+typedef struct {
+  long int position;
+  const char name[];
+} netfile_t;
 
 
-static void filewrite(char line[]) {
-  FILE* fp = fopen(broadcast_filename, "a");
+netfile_t broadcast_file = { 0, "file.txt" };
+
+
+static void filewrite(const char filename[], char line[]) {
+  FILE* fp = fopen(filename, "a");
   if (fp == NULL) exit(1);
 
   fprintf(fp, line);
@@ -26,16 +31,16 @@ static void filewrite(char line[]) {
 }
 
 
-static int fileread(char line[]) {
-  FILE* fp = fopen(broadcast_filename, "r");
+static int fileread(netfile_t* netfile, char line[]) {
+  FILE* fp = fopen(netfile->name, "r");
   if (fp == NULL) exit(1);
 
-  if (file_position != 0)
-    fseek(fp, file_position, SEEK_SET);
+  if (netfile->position != 0)
+    fseek(fp, netfile->position, SEEK_SET);
 
   char* ret = fgets(line, 100, fp);
 
-  file_position = ftell(fp);
+  netfile->position = ftell(fp);
 
   fclose(fp);
 
@@ -76,7 +81,7 @@ int broadcast(datatype_t type, data_t data) {
       snprintf(line, MAX_LINE_LENGTH, "COMPLAINT %ld %ld\n", data.x, data.y);
       break;
   }
-  filewrite(line);
+  filewrite(broadcast_file.name, line);
 
   return 1;
 
@@ -88,7 +93,7 @@ int broadcast(datatype_t type, data_t data) {
 /* TODO */
 int receive(datatype_t* type, data_t* data) {
   char line[MAX_LINE_LENGTH];
-  fileread(line);
+  /* fileread(line); */
   /* scanf("%s %ld %ld %s"); */
 
   return 1;
