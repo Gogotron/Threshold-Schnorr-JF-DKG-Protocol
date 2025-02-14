@@ -2,7 +2,9 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
+#include <string.h>
 #include <time.h>
 
 #define BN_SUCCESS 1
@@ -15,11 +17,13 @@
 
 typedef struct {
   long int position;
-  const char name[];
+  const char* name;
 } netfile_t;
 
 
 netfile_t broadcast_file = { 0, "file.txt" };
+netfile_t private_file;
+char** private_file_names;
 
 
 static void filewrite(const char filename[], char line[]) {
@@ -48,6 +52,38 @@ static int fileread(netfile_t* netfile, char line[]) {
   if (ret == NULL)
     return 0;
   return 1;
+}
+
+
+int initialize(size_t* index, size_t n) {
+  pid_t pid = getpid();
+  {
+    char line[MAX_LINE_LENGTH];
+    snprintf(line, MAX_LINE_LENGTH, "%d\n", pid);
+    filewrite(broadcast_file.name, line);
+  }
+
+  char** private_file_names = malloc(sizeof(char*) * n);
+  if (private_file_names == NULL) goto err;
+
+  for (size_t i = 0; i < n; i++) {
+    char line[MAX_LINE_LENGTH];
+    while (fileread(&broadcast_file, line) == 0);
+    pid_t other_pid = atoi(line);
+    if (other_pid == pid)
+      *index = i;
+
+    size_t len = strlen(line) + 3 + 1;
+    private_file_names[i] = malloc(sizeof(char) * len);
+    snprintf(private_file_names[i], len, "%d.txt", other_pid);
+  }
+
+  private_file = (netfile_t) { 0, private_file_names[*index] };
+
+  return 1;
+
+  err:
+  return 0;
 }
 
 

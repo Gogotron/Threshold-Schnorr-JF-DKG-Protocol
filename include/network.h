@@ -21,4 +21,7 @@ typedef struct data_t {
 
 int send_pub(data_t data);
 
+
+int initialize(size_t* index, size_t n);
+
 #endif /* NETWORK_H */

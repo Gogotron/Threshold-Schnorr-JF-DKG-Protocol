@@ -394,11 +394,16 @@ int main() {
   if (BN_print_fp(stdout, group.g) != BN_SUCCESS) return EXIT_FAILURE;
   printf("\n");
 
-  size_t t = 20;
-  size_t n = 50;
+  size_t t = 2;
+  size_t n = 5;
 
   printf("t=%ld\n", t);
   printf("n=%ld\n", n);
+
+  size_t index;
+  initialize(&index, n);
+  printf("%ld\n", index);
+  return EXIT_SUCCESS;
 
   /* Round 1 */
   BIGNUM* A[n][t+1];
