@@ -21,7 +21,7 @@ typedef struct {
 } netfile_t;
 
 
-netfile_t broadcast_file = { 0, "file.txt" };
+netfile_t broadcast_file = { 0, "broadcasts.txt" };
 netfile_t private_file;
 char** private_file_names;
 
