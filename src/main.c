@@ -405,24 +405,54 @@ int main() {
   printf("%ld\n", index);
 
   /* Round 1 */
-  BIGNUM* A[t+1];
-  BIGNUM* s[n];
+  BIGNUM* A_i[t+1];
+  BIGNUM* s_i[n];
   for (size_t k = 0; k <= t; k++) {
-    A[k] = BN_new();
-    if (A[k] == NULL) return EXIT_FAILURE;
+    A_i[k] = BN_new();
+    if (A_i[k] == NULL) return EXIT_FAILURE;
   }
   for (size_t j = 0; j < n; j++) {
-    s[j] = BN_new();
-    if (s[j] == NULL) return EXIT_FAILURE;
+    s_i[j] = BN_new();
+    if (s_i[j] == NULL) return EXIT_FAILURE;
   }
 
-  if (round1(group, t, n, A, s) != BN_SUCCESS) return EXIT_FAILURE;
+  if (round1(group, t, n, A_i, s_i) != BN_SUCCESS) return EXIT_FAILURE;
 
   for (size_t k = 0; k <= t; k++) {
-    send_pub((data_t) { VERIF, index, k, A[k] });
+    send_pub((data_t) { VERIF, index, k, A_i[k] });
   }
   for (size_t j = 0; j < n; j++) {
-    send_priv((data_t) { SHARE, index, j, s[j] }, j);
+    send_priv((data_t) { SHARE, index, j, s_i[j] }, j);
+  }
+
+  BIGNUM* A[n][t+1];
+  BIGNUM* s_j[n];
+  for (size_t i = 0; i < n; i++) {
+    for (size_t k = 0; k <= t; k++) {
+      data_t data;
+      receive_pub(&data);  /* check error values */
+      switch (data.type) {
+        case VERIF:
+          A[data.x][data.y] = data.n;
+          break;
+
+        default:
+          /* panic */
+          return EXIT_FAILURE;
+      }
+    }
+
+    data_t data;
+    receive_priv(&data);
+    switch (data.type) {
+      case SHARE:
+        s_j[data.x] = data.n;
+        break;
+
+      default:
+        /* panic */
+        return EXIT_FAILURE;
+    }
   }
 
   return EXIT_SUCCESS;
