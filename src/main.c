@@ -492,22 +492,23 @@ int main() {
   for (size_t i = 0; i < n; i++)
     for (size_t j = 0; j < n; j++)
       complaints[i][j] = false;
-  data_t data;
-  while (receive_pub(&data) == RECEIVE_CONTINUE) { /* check error val */
-    switch (data.type) {
-      case COMPLAINT:
-        complaints[data.x][data.y] = true;
-        break;
+  {
+    data_t data;
+    while (receive_pub(&data) == RECEIVE_CONTINUE) { /* check error val */
+      switch (data.type) {
+        case COMPLAINT:
+          complaints[data.x][data.y] = true;
+          break;
 
-      default:
-        /* panic */
-        return EXIT_FAILURE;
+        default:
+          /* panic */
+          return EXIT_FAILURE;
+      }
     }
   }
 
   /* Round 3 */
   BIGNUM* reveals_i[n];
-
   for (size_t j = 0; j < n; j++)
     reveals_i[j] = NULL;
 
@@ -516,6 +517,28 @@ int main() {
   for (size_t j = 0; j < n; j++) {
     if (reveals_i[j] != NULL) {
       send_pub((data_t) { SHARE, index, j, reveals_i[j] });
+    }
+  }
+
+  /* Ensure everyone has finished broadcasting. */
+  sleep(1);
+
+  BIGNUM* reveals[n][n];
+  for (size_t i = 0; i < n; i++)
+    for (size_t j = 0; j < n; j++)
+      reveals[i][j] = NULL;
+  {
+    data_t data;
+    while (receive_pub(&data) == RECEIVE_CONTINUE) { /* check error val */
+      switch (data.type) {
+        case SHARE:
+          reveals[data.x][data.y] = data.n;
+          break;
+
+        default:
+          /* panic */
+          return EXIT_FAILURE;
+      }
     }
   }
 
