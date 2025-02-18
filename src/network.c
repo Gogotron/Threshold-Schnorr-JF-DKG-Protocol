@@ -10,6 +10,9 @@
 #define BN_SUCCESS 1
 #define BN_FAILURE 0
 
+#define READ_STOP 0
+#define READ_CONTINUE 1
+#define FILE_ERR -1
 
 #define MAX_LINE_LENGTH 4096
 #define MAX_VALUE_LENGTH 1024
@@ -38,20 +41,24 @@ static void filewrite(const char filename[], char line[]) {
 
 static int fileread(netfile_t* netfile, char line[]) {
   FILE* fp = fopen(netfile->name, "r");
-  if (fp == NULL) exit(1);
+  if (fp == NULL) goto err;
 
   if (netfile->position != 0)
-    fseek(fp, netfile->position, SEEK_SET);
+    if (fseek(fp, netfile->position, SEEK_SET) != 0) goto err;
 
   char* ret = fgets(line, MAX_LINE_LENGTH, fp);
 
-  netfile->position = ftell(fp);
+  int pos = ftell(fp);
+  if (pos == -1) goto err;
+  netfile->position = pos;
 
   fclose(fp);
 
-  if (ret == NULL)
-    return 0;
-  return 1;
+  return ret == NULL ? READ_STOP : READ_CONTINUE;
+
+  err:
+  fclose(fp);
+  return FILE_ERR;
 }
 
 
@@ -68,7 +75,7 @@ int initialize(size_t* index, size_t n) {
 
   for (size_t i = 0; i < n; i++) {
     char line[MAX_LINE_LENGTH];
-    while (fileread(&broadcast_file, line) == 0);
+    while (fileread(&broadcast_file, line) == READ_STOP);
     pid_t other_pid = atoi(line);
     if (other_pid == pid)
       *index = i;
@@ -120,10 +127,10 @@ int send_pub(data_t data) {
   }
   filewrite(broadcast_file.name, line);
 
-  return 1;
+  return SEND_OK;
 
   err:
-  return 0;
+  return SEND_ERR;
 }
 
 
@@ -146,16 +153,17 @@ int send_priv(data_t data, size_t dest) {
   }
   filewrite(private_file_names[dest], line);
 
-  return 1;
+  return SEND_OK;
 
   err:
-  return 0;
+  return SEND_ERR;
 }
 
 
 int receive_pub(data_t* data) {
   char line[MAX_LINE_LENGTH];
-  fileread(&broadcast_file, line);
+  if (fileread(&broadcast_file, line) == READ_STOP)
+    return RECEIVE_STOP;
 
   /* Read type */
   char typename[10];
@@ -192,16 +200,17 @@ int receive_pub(data_t* data) {
       if (BN_hex2bn(&data->n, line+lead) != BN_SUCCESS) goto err;
   }
 
-  return 1;
+  return RECEIVE_CONTINUE;
 
   err:
-  return 0;
+  return RECEIVE_ERR;
 }
 
 
 int receive_priv(data_t* data) {
   char line[MAX_LINE_LENGTH];
-  fileread(&private_file, line);
+  if (fileread(&private_file, line) == READ_STOP)
+    return RECEIVE_STOP;
 
   /* Read type */
   char typename[10];
@@ -223,8 +232,8 @@ int receive_priv(data_t* data) {
   data->n = NULL;
   if (BN_hex2bn(&data->n, line+lead) != BN_SUCCESS) goto err;
 
-  return 1;
+  return RECEIVE_CONTINUE;
 
   err:
-  return 0;
+  return RECEIVE_ERR;
 }

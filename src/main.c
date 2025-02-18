@@ -419,10 +419,10 @@ int main() {
   if (round1(group, t, n, A_i, s_i) != BN_SUCCESS) return EXIT_FAILURE;
 
   for (size_t k = 0; k <= t; k++) {
-    send_pub((data_t) { VERIF, index, k, A_i[k] });
+    if (send_pub((data_t) { VERIF, index, k, A_i[k] }) == SEND_ERR) return EXIT_FAILURE;
   }
   for (size_t j = 0; j < n; j++) {
-    send_priv((data_t) { SHARE, index, j, s_i[j] }, j);
+    if (send_priv((data_t) { SHARE, index, j, s_i[j] }, j) == SEND_ERR) return EXIT_FAILURE;
   }
 
   BIGNUM* A[n][t+1];
@@ -430,7 +430,7 @@ int main() {
   for (size_t i = 0; i < n; i++) {
     for (size_t k = 0; k <= t; k++) {
       data_t data;
-      receive_pub(&data);  /* check error values */
+      while (receive_pub(&data) == RECEIVE_STOP);  /* check error values */
       switch (data.type) {
         case VERIF:
           A[data.x][data.y] = data.n;
@@ -443,7 +443,7 @@ int main() {
     }
 
     data_t data;
-    receive_priv(&data);
+    while (receive_priv(&data) == RECEIVE_STOP);
     switch (data.type) {
       case SHARE:
         s_j[data.x] = data.n;

@@ -4,6 +4,13 @@
 #ifndef NETWORK_H
 #define NETWORK_H
 
+#define SEND_OK 0
+#define SEND_ERR -1
+
+#define RECEIVE_STOP 0
+#define RECEIVE_CONTINUE 1
+#define RECEIVE_ERR -1
+
 typedef enum {
   VERIF,
   SHARE,
