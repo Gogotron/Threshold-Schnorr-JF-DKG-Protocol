@@ -12,6 +12,9 @@
 #define BN_SUCCESS 1
 #define BN_FAILURE 0
 
+/* For testing purposes, we induce some dishonesty. */
+#define HONESTY_FACTOR 7
+
 
 typedef struct group_t {
   BIGNUM* p;
@@ -220,7 +223,13 @@ int round3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
   for (size_t j = 0; j < n; j++) {
     if (complaints[j]) {
       /* Reveal s_ij */
-      reveals[j] = s[j];
+      if (rand() % HONESTY_FACTOR != 0) {
+        /* Honest */
+        reveals[j] = s[j];
+      } else {
+        /* Dishonest */
+        reveals[j] = s[(j+1)%n];
+      }
     }
   }
 
@@ -382,6 +391,8 @@ void group_free(group_t group) {
 
 
 int main() {
+  srand(time(NULL) ^ getpid());
+
   group_t group = group_new();
   if (group_load(&group, "params.txt") != 1) return EXIT_FAILURE;
 
@@ -423,7 +434,13 @@ int main() {
     if (send_pub((data_t) { VERIF, index, k, A_i[k] }) == SEND_ERR) return EXIT_FAILURE;
   }
   for (size_t j = 0; j < n; j++) {
-    if (send_priv((data_t) { SHARE, index, j, s_i[j] }, j) == SEND_ERR) return EXIT_FAILURE;
+    if (rand() % HONESTY_FACTOR != 0) {
+      /* Honest */
+      if (send_priv((data_t) { SHARE, index, j, s_i[j] }, j) == SEND_ERR) return EXIT_FAILURE;
+    } else {
+      /* Dishonest. */
+      if (send_priv((data_t) { SHARE, index, j, s_i[(j+1)%n] }, j) == SEND_ERR) return EXIT_FAILURE;
+    }
   }
 
   BIGNUM* A[n][t+1];
