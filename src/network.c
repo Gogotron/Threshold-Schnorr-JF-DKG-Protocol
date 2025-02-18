@@ -188,8 +188,8 @@ int receive_pub(data_t* data) {
       break;
 
     default:
-      char digits[MAX_VALUE_LENGTH];
-      if (BN_hex2bn(&data->n, digits+lead) != BN_SUCCESS) goto err;
+      data->n = NULL;
+      if (BN_hex2bn(&data->n, line+lead) != BN_SUCCESS) goto err;
   }
 
   return 1;
@@ -220,8 +220,8 @@ int receive_priv(data_t* data) {
   sscanf(line, "%*s %zu %zu %n", &data->x, &data->y, &lead);
 
   /* Read bignum */
-  char digits[MAX_VALUE_LENGTH];
-  if (BN_hex2bn(&data->n, digits+lead) != BN_SUCCESS) goto err;
+  data->n = NULL;
+  if (BN_hex2bn(&data->n, line+lead) != BN_SUCCESS) goto err;
 
   return 1;
 
