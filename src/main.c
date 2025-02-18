@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #include <openssl/bn.h>
 #include <endian.h>
@@ -466,6 +467,26 @@ int main() {
     if (complaints_j[i]) {
       send_pub((data_t) { COMPLAINT, i, index, NULL });
     }
+
+  /* Ensure everyone has finished broadcasting. */
+  sleep(1);
+
+  bool complaints[n][n];
+  for (size_t i = 0; i < n; i++)
+    for (size_t j = 0; j < n; j++)
+      complaints[i][j] = false;
+  data_t data;
+  while (receive_pub(&data) == RECEIVE_CONTINUE) { /* check error val */
+    switch (data.type) {
+      case COMPLAINT:
+        complaints[data.x][data.y] = true;
+        break;
+
+      default:
+        /* panic */
+        return EXIT_FAILURE;
+    }
+  }
 
   return EXIT_SUCCESS;
 
