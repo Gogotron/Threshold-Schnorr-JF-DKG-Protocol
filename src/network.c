@@ -21,7 +21,7 @@ typedef struct {
 } netfile_t;
 
 
-netfile_t broadcast_file = { 0, "broadcasts.txt" };
+netfile_t broadcast_file = { 0, "netdata/broadcasts.txt" };
 netfile_t private_file;
 char** private_file_names;
 
@@ -63,7 +63,7 @@ int initialize(size_t* index, size_t n) {
     filewrite(broadcast_file.name, line);
   }
 
-  char** private_file_names = malloc(sizeof(char*) * n);
+  private_file_names = malloc(sizeof(char*) * n);
   if (private_file_names == NULL) goto err;
 
   for (size_t i = 0; i < n; i++) {
@@ -73,9 +73,9 @@ int initialize(size_t* index, size_t n) {
     if (other_pid == pid)
       *index = i;
 
-    size_t len = strlen(line) + 3 + 1;
+    size_t len = strlen("netdata/") + strlen(line) + strlen(".txt") + 1;
     private_file_names[i] = malloc(sizeof(char) * len);
-    snprintf(private_file_names[i], len, "%d.txt", other_pid);
+    snprintf(private_file_names[i], len, "netdata/%d.txt", other_pid);
   }
 
   private_file = (netfile_t) { 0, private_file_names[*index] };
