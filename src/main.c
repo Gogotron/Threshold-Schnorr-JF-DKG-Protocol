@@ -456,14 +456,14 @@ int main() {
   }
 
   /* Round 2 */
-  bool complaints[n];
+  bool complaints_j[n];
   for (size_t i = 0; i < n; i++)
-      complaints[i] = false;
+    complaints_j[i] = false;
 
-  if (round2(group, t, n, A, s_j, index+1, complaints) != BN_SUCCESS) return EXIT_FAILURE;
+  if (round2(group, t, n, A, s_j, index+1, complaints_j) != BN_SUCCESS) return EXIT_FAILURE;
 
   for (size_t i = 0; i < n; i++)
-    if (complaints[i]) {
+    if (complaints_j[i]) {
       send_pub((data_t) { COMPLAINT, i, index, NULL });
     }
 
