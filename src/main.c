@@ -488,26 +488,19 @@ int main() {
     }
   }
 
-  return EXIT_SUCCESS;
+  /* Round 3 */
+  BIGNUM* reveals_i[n];
 
-  ///* Round 3 */
-  //BIGNUM* reveals[n][n];
-  //for (size_t i = 0; i < n; i++) {
-  //  bool complaints_i[n];
-  //  for (size_t j = 0; j < n; j++)
-  //    complaints_i[j] = complaints[j][i];
+  for (size_t j = 0; j < n; j++)
+    reveals_i[j] = NULL;
 
-  //  for (size_t j = 0; j < n; j++)
-  //    reveals[i][j] = NULL;
+  if (round3(n, complaints[index], s_i, reveals_i) != BN_SUCCESS) return EXIT_FAILURE;
 
-  //  if (round3(n, complaints_i, s[i], reveals[i]) != BN_SUCCESS) return EXIT_FAILURE;
-
-  //  for (size_t j = 0; j < n; j++) {
-  //    if (reveals[i][j] != NULL) {
-  //      send_pub((data_t) { SHARE, i, j, reveals[i][j] });
-  //    }
-  //  }
-  //}
+  for (size_t j = 0; j < n; j++) {
+    if (reveals_i[j] != NULL) {
+      send_pub((data_t) { SHARE, index, j, reveals_i[j] });
+    }
+  }
 
   ///* Final computations */
   //BIGNUM* pub_val[n][t+1];
