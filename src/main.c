@@ -443,6 +443,9 @@ int main() {
     }
   }
 
+  /* Ensure everyone has finished broadcasting. */
+  sleep(1);
+
   BIGNUM* A[n][t+1];
   BIGNUM* s_j[n];
   for (size_t i = 0; i < n; i++) {
@@ -472,6 +475,9 @@ int main() {
         return EXIT_FAILURE;
     }
   }
+
+  /* Ensure everyone has finished reading. */
+  sleep(1);
 
   /* Round 2 */
   bool complaints_j[n];
@@ -507,6 +513,9 @@ int main() {
     }
   }
 
+  /* Ensure everyone has finished reading. */
+  sleep(1);
+
   /* Round 3 */
   BIGNUM* reveals_i[n];
   for (size_t j = 0; j < n; j++)
@@ -529,7 +538,7 @@ int main() {
       reveals[i][j] = NULL;
   {
     data_t data;
-    while (receive_pub(&data) == RECEIVE_CONTINUE) { /* check error val */
+    while (receive_pub(&data) != RECEIVE_STOP) { /* check error val */
       switch (data.type) {
         case SHARE:
           reveals[data.x][data.y] = data.n;
@@ -542,35 +551,40 @@ int main() {
     }
   }
 
-  ///* Final computations */
-  //BIGNUM* pub_val[n][t+1];
-  //BIGNUM* share[n];
-  //for (size_t j = 0; j < n; j++) {
-  //  BIGNUM* s_j[n];
-  //  for (size_t i = 0; i < n; i++)
-  //    s_j[i] = s[i][j];
+  /* Final computations */
+  BIGNUM* pub_val[t+1];
+  BIGNUM* share;
 
-  //  share[j] = BN_new();
-  //  if (share[j] == NULL) return EXIT_FAILURE;
-  //  for (size_t k = 0; k <= t; k++) {
-  //    pub_val[j][k] = BN_new();
-  //    if (pub_val[j][k] == NULL) return EXIT_FAILURE;
-  //  }
+  share = BN_new();
+  if (share == NULL) return EXIT_FAILURE;
+  for (size_t k = 0; k <= t; k++) {
+    pub_val[k] = BN_new();
+    if (pub_val[k] == NULL) return EXIT_FAILURE;
+  }
 
-  //  if (round4(group, t, n, A, s_j, complaints, reveals, pub_val[j], share[j]) != BN_SUCCESS) return EXIT_FAILURE;
+  if (round4(group, t, n, A, s_j, complaints, reveals, pub_val, share) != BN_SUCCESS) return EXIT_FAILURE;
 
-  //  printf("P_%ld calculates public value: y=", j);
-  //  if (BN_print_fp(stdout, pub_val[j][0]) != BN_SUCCESS) return EXIT_FAILURE;
-  //  printf("\n");
-  //  for (size_t k = 1 ; k <= t; k++) {
-  //    printf("P_%ld calculates public verification value: A_%ld=", j, k);
-  //    if (BN_print_fp(stdout, pub_val[j][k]) != BN_SUCCESS) return EXIT_FAILURE;
-  //    printf("\n");
-  //  }
-  //  printf("P_%ld calculates its share of the secret: x_%ld=", j, j);
-  //  if (BN_print_fp(stdout, share[j]) != BN_SUCCESS) return EXIT_FAILURE;
-  //  printf("\n");
-  //}
+  printf("P_%ld calculates public value: y=", index);
+  if (BN_print_fp(stdout, pub_val[0]) != BN_SUCCESS) return EXIT_FAILURE;
+  printf("\n");
+  for (size_t k = 1 ; k <= t; k++) {
+    printf("P_%ld calculates public verification value: A_%ld=", index, k);
+    if (BN_print_fp(stdout, pub_val[k]) != BN_SUCCESS) return EXIT_FAILURE;
+    printf("\n");
+  }
+  printf("P_%ld calculates its share of the secret: x_%ld=", index, index);
+  if (BN_print_fp(stdout, share) != BN_SUCCESS) return EXIT_FAILURE;
+  printf("\n");
+
+  printf("The unqualified parties are: { ");
+  for (size_t i = 0; i < n; i++)
+    for (size_t j = 0; j < n; j++) {
+      if (complaints[i][j] && (reveals[i][j] == NULL)) {
+        printf("%ld, ", i);
+        break;
+      }
+    }
+  printf("}\n");
 
   //for (size_t i = 0; i < n; i++)
   //  for (size_t k = 0; k <= t; k++)
