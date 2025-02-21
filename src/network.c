@@ -197,7 +197,7 @@ int receive_pub(data_t* data) {
 
     default:
       data->n = NULL;
-      if (BN_hex2bn(&data->n, line+lead) != BN_SUCCESS) goto err;
+      if (BN_hex2bn(&data->n, line+lead) == BN_FAILURE) goto err;
   }
 
   return RECEIVE_CONTINUE;
@@ -230,7 +230,7 @@ int receive_priv(data_t* data) {
 
   /* Read bignum */
   data->n = NULL;
-  if (BN_hex2bn(&data->n, line+lead) != BN_SUCCESS) goto err;
+  if (BN_hex2bn(&data->n, line+lead) == BN_FAILURE) goto err;
 
   return RECEIVE_CONTINUE;
 
