@@ -237,7 +237,7 @@ int round3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
 }
 
 
-int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], BIGNUM* pub_val[t+1], BIGNUM* share) {
+int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], bool qual[n], BIGNUM* pub_val[t+1], BIGNUM* share) {
   BN_CTX* ctx = BN_CTX_new();
   BIGNUM* BN_j = BN_new();
   BIGNUM* LHS = BN_new();
@@ -252,64 +252,60 @@ int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], b
   if (exponent == NULL) goto err;
   if (power == NULL) goto err;
 
-  {
-    bool qual[n];
+  /* Compute the set QUAL */
+  for (size_t i = 0; i < n; i++) {
+    qual[i] = true;
 
-    /* Compute the set QUAL */
-    for (size_t i = 0; i < n; i++) {
-      qual[i] = true;
+    for (size_t j = 0; j < n; j++) {
+      if (complaints[j][i]) {
+        if (reveals[i][j] == NULL) {
+          /* disqual */
+          qual[i] = false;
+          break;
+        }
 
-      for (size_t j = 0; j < n; j++) {
-        if (complaints[j][i]) {
-          if (reveals[i][j] == NULL) {
-            /* disqual */
-            qual[i] = false;
-            break;
-          }
+        if (size2bn(BN_j, j) != BN_SUCCESS) goto err;
 
-          if (size2bn(BN_j, j) != BN_SUCCESS) goto err;
+        /* LHS = g ^ s_ij mod p */
+        if (BN_mod_exp(LHS, group.g, reveals[i][j], group.p, ctx) != BN_SUCCESS) goto err;
 
-          /* LHS = g ^ s_ij mod p */
-          if (BN_mod_exp(LHS, group.g, reveals[i][j], group.p, ctx) != BN_SUCCESS) goto err;
+        if (BN_one(RHS) != BN_SUCCESS) goto err;
+        if (BN_one(exponent) != BN_SUCCESS) goto err;
+        for (size_t k = 0; k <= t; k++) {
+          /* Consecutive multiplication of (A_ik)^(j^k) terms */
+          /* power = (A_ik)^(j^k) */
+          if (BN_mod_exp(power, A[i][k], exponent, group.p, ctx) != BN_SUCCESS) goto err;
+          /* RHS *= power */
+          if (BN_mod_mul(RHS, RHS, power, group.p, ctx) != BN_SUCCESS) goto err;
 
-          if (BN_one(RHS) != BN_SUCCESS) goto err;
-          if (BN_one(exponent) != BN_SUCCESS) goto err;
-          for (size_t k = 0; k <= t; k++) {
-            /* Consecutive multiplication of (A_ik)^(j^k) terms */
-            /* power = (A_ik)^(j^k) */
-            if (BN_mod_exp(power, A[i][k], exponent, group.p, ctx) != BN_SUCCESS) goto err;
-            /* RHS *= power */
-            if (BN_mod_mul(RHS, RHS, power, group.p, ctx) != BN_SUCCESS) goto err;
+          /* exponent *= j */
+          if (BN_mod_mul(exponent, exponent, BN_j, group.q, ctx) != BN_SUCCESS) goto err;
+        }
 
-            /* exponent *= j */
-            if (BN_mod_mul(exponent, exponent, BN_j, group.q, ctx) != BN_SUCCESS) goto err;
-          }
-
-          if (BN_cmp(LHS, RHS) != 0) {
-            /* disqual */
-            qual[i] = false;
-            break;
-          }
+        if (BN_cmp(LHS, RHS) != 0) {
+          /* disqual */
+          qual[i] = false;
+          break;
         }
       }
     }
+  }
 
-    /* Compute public A_k values. */
-    for (size_t k = 0; k <= t; k++) {
-      if (BN_one(pub_val[k]) != BN_SUCCESS) goto err;
-      for (size_t i = 0; i < n; i++) {
-        if (qual[i]) {
-          if(BN_mod_mul(pub_val[k], pub_val[k], A[i][k], group.p, ctx) != BN_SUCCESS) goto err;
-        }
-      }
-    }
-
-    /* Compute private share of the secret. */
-    BN_zero(share);
+  /* Compute public A_k values. */
+  for (size_t k = 0; k <= t; k++) {
+    if (BN_one(pub_val[k]) != BN_SUCCESS) goto err;
     for (size_t i = 0; i < n; i++) {
       if (qual[i]) {
-        if(BN_mod_add(share, share, s[i], group.q, ctx) != BN_SUCCESS) goto err;
+        if(BN_mod_mul(pub_val[k], pub_val[k], A[i][k], group.p, ctx) != BN_SUCCESS) goto err;
       }
+    }
+  }
+
+  /* Compute private share of the secret. */
+  BN_zero(share);
+  for (size_t i = 0; i < n; i++) {
+    if (qual[i]) {
+      if(BN_mod_add(share, share, s[i], group.q, ctx) != BN_SUCCESS) goto err;
     }
   }
 
@@ -552,6 +548,7 @@ int main() {
   }
 
   /* Final computations */
+  bool qual[n];
   BIGNUM* pub_val[t+1];
   BIGNUM* share;
 
@@ -562,7 +559,7 @@ int main() {
     if (pub_val[k] == NULL) return EXIT_FAILURE;
   }
 
-  if (round4(group, t, n, A, s_j, complaints, reveals, pub_val, share) != BN_SUCCESS) return EXIT_FAILURE;
+  if (round4(group, t, n, A, s_j, complaints, reveals, qual, pub_val, share) != BN_SUCCESS) return EXIT_FAILURE;
 
   printf("P_%ld calculates public value: y=", index);
   if (BN_print_fp(stdout, pub_val[0]) != BN_SUCCESS) return EXIT_FAILURE;
@@ -576,14 +573,10 @@ int main() {
   if (BN_print_fp(stdout, share) != BN_SUCCESS) return EXIT_FAILURE;
   printf("\n");
 
-  printf("The unqualified parties are: { ");
+  printf("The qualified parties are: { ");
   for (size_t i = 0; i < n; i++)
-    for (size_t j = 0; j < n; j++) {
-      if (complaints[i][j] && (reveals[i][j] == NULL)) {
-        printf("%ld, ", i);
-        break;
-      }
-    }
+    if (qual[i])
+      printf("%ld, ", i);
   printf("}\n");
 
   //for (size_t i = 0; i < n; i++)
