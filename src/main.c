@@ -129,12 +129,12 @@ int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n]) {
   }
 
   /* Compute s_ij */
-  for (size_t j = 1; j <= n; j++) {
+  for (size_t j = 0; j < n; j++) {
     /* s_ij = f_i(j) mod q */
-    if (size2bn(BN_j, j) != BN_SUCCESS) goto err;
+    if (size2bn(BN_j, j+1) != BN_SUCCESS) goto err;
     if (horner(s_j, poly, t, BN_j, group.q) != BN_SUCCESS) goto err;
     /* Send s_ij secretly */
-    if (BN_copy(s[j-1], s_j) == NULL) goto err;
+    if (BN_copy(s[j], s_j) == NULL) goto err;
   }
 
   poly_free(poly, t);
@@ -171,7 +171,7 @@ int round2(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], s
   if (exponent == NULL) goto err;
   if (power == NULL) goto err;
 
-  if (size2bn(BN_j, j) != BN_SUCCESS) goto err;
+  if (size2bn(BN_j, j+1) != BN_SUCCESS) goto err;
 
   for (size_t i = 0; i < n; i++) {
     /* Verfify equality (3) and broadcast any complaints. */
@@ -480,7 +480,7 @@ int main() {
   for (size_t i = 0; i < n; i++)
     complaints_j[i] = false;
 
-  if (round2(group, t, n, A, s_j, index+1, complaints_j) != BN_SUCCESS) return EXIT_FAILURE;
+  if (round2(group, t, n, A, s_j, index, complaints_j) != BN_SUCCESS) return EXIT_FAILURE;
 
   for (size_t i = 0; i < n; i++)
     if (complaints_j[i]) {
