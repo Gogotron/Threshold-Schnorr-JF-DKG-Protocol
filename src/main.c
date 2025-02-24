@@ -257,14 +257,14 @@ int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], b
     qual[i] = true;
 
     for (size_t j = 0; j < n; j++) {
-      if (complaints[j][i]) {
+      if (complaints[i][j]) {
         if (reveals[i][j] == NULL) {
           /* disqual */
           qual[i] = false;
           break;
         }
 
-        if (size2bn(BN_j, j) != BN_SUCCESS) goto err;
+        if (size2bn(BN_j, j+1) != BN_SUCCESS) goto err;
 
         /* LHS = g ^ s_ij mod p */
         if (BN_mod_exp(LHS, group.g, reveals[i][j], group.p, ctx) != BN_SUCCESS) goto err;
