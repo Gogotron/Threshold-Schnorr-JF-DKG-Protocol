@@ -156,7 +156,7 @@ int verify_equality(bool* equal, group_t group, size_t t, BIGNUM* A[t+1], BIGNUM
 }
 
 
-int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n]) {
+int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n], BIGNUM* z) {
   BIGNUM** poly = poly_alloc(t);
   BIGNUM* A_k = BN_new();
   BN_CTX* ctx = BN_CTX_new();
@@ -170,6 +170,8 @@ int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n]) {
   if (BN_j == NULL) goto err;
 
   poly_rand(poly, t, group.q);
+
+  if (BN_copy(z, poly[0]) == NULL) goto err;
 
   /* Compute A_ik */
   for (size_t k = 0; k <= t; k++) {
@@ -391,8 +393,10 @@ int main() {
     s_i[j] = BN_new();
     if (s_i[j] == NULL) return EXIT_FAILURE;
   }
+  BIGNUM* z_i = BN_new();
+  if (z_i == NULL) return EXIT_FAILURE;
 
-  if (round1(group, t, n, A_i, s_i) != BN_SUCCESS) return EXIT_FAILURE;
+  if (round1(group, t, n, A_i, s_i, z_i) != BN_SUCCESS) return EXIT_FAILURE;
 
   for (size_t k = 0; k <= t; k++) {
     if (send_pub((data_t) { VERIF, index, k, A_i[k] }) == SEND_ERR) return EXIT_FAILURE;
@@ -535,8 +539,11 @@ int main() {
     if (BN_print_fp(stdout, pub_val[k]) != BN_SUCCESS) return EXIT_FAILURE;
     printf("\n");
   }
-  printf("P_%ld calculates its share of the secret: x_%ld=", index, index);
+  printf("P_%ld calculates its share of the secret: s_%ld=", index, index);
   if (BN_print_fp(stdout, share) != BN_SUCCESS) return EXIT_FAILURE;
+  printf("\n");
+  printf("P_%ld's additive component of the secret is: z_%ld=", index, index);
+  if (BN_print_fp(stdout, z_i) != BN_SUCCESS) return EXIT_FAILURE;
   printf("\n");
 
   printf("The qualified parties are: { ");
