@@ -105,6 +105,57 @@ int size2bn (BIGNUM* res, size_t n) {
 #endif
 
 
+int verify_equality(bool* equal, group_t group, size_t t, BIGNUM* A[t+1], BIGNUM* s, size_t j) {
+  BN_CTX* ctx = BN_CTX_new();
+  BIGNUM* BN_j = BN_new();
+  BIGNUM* LHS = BN_new();
+  BIGNUM* RHS = BN_new();
+  BIGNUM* exponent = BN_new();
+  BIGNUM* power = BN_new();
+
+  if (size2bn(BN_j, j+1) != BN_SUCCESS) goto err;
+
+  /* Verfify equality (3) and broadcast any complaints. */
+  /* LHS = g ^ s_j mod p */
+  if (BN_mod_exp(LHS, group.g, s, group.p, ctx) != BN_SUCCESS) goto err;
+
+  if (BN_one(RHS) != BN_SUCCESS) goto err;
+  if (BN_one(exponent) != BN_SUCCESS) goto err;
+  for (size_t k = 0; k <= t; k++) {
+    /* Consecutive multiplication of (A_k)^(j^k) terms */
+    /* power = (A_k)^(j^k) */
+    if (BN_mod_exp(power, A[k], exponent, group.p, ctx) != BN_SUCCESS) goto err;
+    /* RHS *= power */
+    if (BN_mod_mul(RHS, RHS, power, group.p, ctx) != BN_SUCCESS) goto err;
+
+    /* exponent *= j */
+    if (BN_mod_mul(exponent, exponent, BN_j, group.q, ctx) != BN_SUCCESS) goto err;
+  }
+
+  /* Check equality (3) LHS=RHS. */
+  *equal = BN_cmp(LHS, RHS) == 0;
+
+  BN_CTX_free(ctx);
+  BN_free(BN_j);
+  BN_free(LHS);
+  BN_free(RHS);
+  BN_free(power);
+  BN_free(exponent);
+
+  return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+  BN_free(BN_j);
+  BN_free(LHS);
+  BN_free(RHS);
+  BN_free(power);
+  BN_free(exponent);
+
+  return BN_FAILURE;
+}
+
+
 int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n]) {
   BIGNUM** poly = poly_alloc(t);
   BIGNUM* A_k = BN_new();
@@ -157,64 +208,16 @@ int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n]) {
 
 
 int round2(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
-  BN_CTX* ctx = BN_CTX_new();
-  BIGNUM* BN_j = BN_new();
-  BIGNUM* LHS = BN_new();
-  BIGNUM* RHS = BN_new();
-  BIGNUM* exponent = BN_new();
-  BIGNUM* power = BN_new();
-
-  if (ctx == NULL) goto err;
-  if (BN_j == NULL) goto err;
-  if (LHS == NULL) goto err;
-  if (RHS == NULL) goto err;
-  if (exponent == NULL) goto err;
-  if (power == NULL) goto err;
-
-  if (size2bn(BN_j, j+1) != BN_SUCCESS) goto err;
-
   for (size_t i = 0; i < n; i++) {
-    /* Verfify equality (3) and broadcast any complaints. */
-    /* LHS = g ^ s_ij mod p */
-    if (BN_mod_exp(LHS, group.g, s[i], group.p, ctx) != BN_SUCCESS) goto err;
+    bool equal;
+    if (verify_equality(&equal, group, t, A[i], s[i], j) == BN_FAILURE) goto err;
 
-    if (BN_one(RHS) != BN_SUCCESS) goto err;
-    if (BN_one(exponent) != BN_SUCCESS) goto err;
-    for (size_t k = 0; k <= t; k++) {
-      /* Consecutive multiplication of (A_ik)^(j^k) terms */
-      /* power = (A_ik)^(j^k) */
-      if (BN_mod_exp(power, A[i][k], exponent, group.p, ctx) != BN_SUCCESS) goto err;
-      /* RHS *= power */
-      if (BN_mod_mul(RHS, RHS, power, group.p, ctx) != BN_SUCCESS) goto err;
-
-      /* exponent *= j */
-      if (BN_mod_mul(exponent, exponent, BN_j, group.q, ctx) != BN_SUCCESS) goto err;
-    }
-
-    /* Check equality (3) LHS=RHS. */
-    if (BN_cmp(LHS, RHS) != 0) {
-      /* Complaint */
-      complaints[i] = true;
-    }
+    complaints[i] = !equal;
   }
-
-  BN_CTX_free(ctx);
-  BN_free(BN_j);
-  BN_free(LHS);
-  BN_free(RHS);
-  BN_free(power);
-  BN_free(exponent);
 
   return BN_SUCCESS;
 
   err:
-  BN_CTX_free(ctx);
-  BN_free(BN_j);
-  BN_free(LHS);
-  BN_free(RHS);
-  BN_free(power);
-  BN_free(exponent);
-
   return BN_FAILURE;
 }
 
@@ -264,25 +267,10 @@ int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], b
           break;
         }
 
-        if (size2bn(BN_j, j+1) != BN_SUCCESS) goto err;
+        bool equal;
+        if (verify_equality(&equal, group, t, A[i], reveals[i][j], j) == BN_FAILURE) goto err;
 
-        /* LHS = g ^ s_ij mod p */
-        if (BN_mod_exp(LHS, group.g, reveals[i][j], group.p, ctx) != BN_SUCCESS) goto err;
-
-        if (BN_one(RHS) != BN_SUCCESS) goto err;
-        if (BN_one(exponent) != BN_SUCCESS) goto err;
-        for (size_t k = 0; k <= t; k++) {
-          /* Consecutive multiplication of (A_ik)^(j^k) terms */
-          /* power = (A_ik)^(j^k) */
-          if (BN_mod_exp(power, A[i][k], exponent, group.p, ctx) != BN_SUCCESS) goto err;
-          /* RHS *= power */
-          if (BN_mod_mul(RHS, RHS, power, group.p, ctx) != BN_SUCCESS) goto err;
-
-          /* exponent *= j */
-          if (BN_mod_mul(exponent, exponent, BN_j, group.q, ctx) != BN_SUCCESS) goto err;
-        }
-
-        if (BN_cmp(LHS, RHS) != 0) {
+        if (!equal) {
           /* disqual */
           qual[i] = false;
           break;
@@ -477,8 +465,6 @@ int main() {
 
   /* Round 2 */
   bool complaints_j[n];
-  for (size_t i = 0; i < n; i++)
-    complaints_j[i] = false;
 
   if (round2(group, t, n, A, s_j, index, complaints_j) != BN_SUCCESS) return EXIT_FAILURE;
 
