@@ -240,7 +240,7 @@ int round3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
 }
 
 
-int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], bool qual[n], BIGNUM* pub_val[t+1], BIGNUM* share) {
+int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], size_t j, bool qual[n], BIGNUM* pub_val[t+1], BIGNUM* share) {
   BN_CTX* ctx = BN_CTX_new();
   BIGNUM* BN_j = BN_new();
   BIGNUM* LHS = BN_new();
@@ -293,7 +293,7 @@ int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], b
   BN_zero(share);
   for (size_t i = 0; i < n; i++) {
     if (qual[i]) {
-      if(BN_mod_add(share, share, s[i], group.q, ctx) != BN_SUCCESS) goto err;
+      if(BN_mod_add(share, share, complaints[i][j] ? reveals[i][j] : s[i], group.q, ctx) != BN_SUCCESS) goto err;
     }
   }
 
@@ -545,7 +545,7 @@ int main() {
     if (pub_val[k] == NULL) return EXIT_FAILURE;
   }
 
-  if (round4(group, t, n, A, s_j, complaints, reveals, qual, pub_val, share) != BN_SUCCESS) return EXIT_FAILURE;
+  if (round4(group, t, n, A, s_j, complaints, reveals, index, qual, pub_val, share) != BN_SUCCESS) return EXIT_FAILURE;
 
   printf("P_%ld calculates public value: y=", index);
   if (BN_print_fp(stdout, pub_val[0]) != BN_SUCCESS) return EXIT_FAILURE;
