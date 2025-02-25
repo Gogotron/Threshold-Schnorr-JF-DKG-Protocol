@@ -242,18 +242,8 @@ int round3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
 
 int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], size_t j, bool qual[n], BIGNUM* pub_val[t+1], BIGNUM* share) {
   BN_CTX* ctx = BN_CTX_new();
-  BIGNUM* BN_j = BN_new();
-  BIGNUM* LHS = BN_new();
-  BIGNUM* RHS = BN_new();
-  BIGNUM* exponent = BN_new();
-  BIGNUM* power = BN_new();
 
   if (ctx == NULL) goto err;
-  if (BN_j == NULL) goto err;
-  if (LHS == NULL) goto err;
-  if (RHS == NULL) goto err;
-  if (exponent == NULL) goto err;
-  if (power == NULL) goto err;
 
   /* Compute the set QUAL */
   for (size_t i = 0; i < n; i++) {
@@ -298,21 +288,11 @@ int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], b
   }
 
   BN_CTX_free(ctx);
-  BN_free(BN_j);
-  BN_free(LHS);
-  BN_free(RHS);
-  BN_free(power);
-  BN_free(exponent);
 
   return BN_SUCCESS;
 
   err:
   BN_CTX_free(ctx);
-  BN_free(BN_j);
-  BN_free(LHS);
-  BN_free(RHS);
-  BN_free(power);
-  BN_free(exponent);
 
   return BN_FAILURE;
 }
