@@ -565,6 +565,14 @@ int main() {
       printf("%ld, ", i);
   printf("}\n");
 
+  bool equal;
+  if (verify_equality(&equal, group, t, pub_val, share, index) == BN_FAILURE) return EXIT_FAILURE;
+  if (equal) {
+    printf("Private share matches public verification value.\n");
+  } else {
+    printf("Private share DOES NOT match public verification value.\n");
+  }
+
   //for (size_t i = 0; i < n; i++)
   //  for (size_t k = 0; k <= t; k++)
   //    BN_free(A[i][k]);
