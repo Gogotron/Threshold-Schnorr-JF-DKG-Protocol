@@ -23,6 +23,19 @@ typedef struct group_t {
 } group_t;
 
 
+typedef struct private_key_t {
+  group_t group;
+  size_t n;
+  size_t t;
+  size_t index;
+  BIGNUM* z;
+  BIGNUM* y;
+  bool* qual;
+  BIGNUM** y_shares;
+  /* liste des autres membres de la clef */
+} private_key_t;
+
+
 /* Allocate a polynomial of degree d. The 0 polynomial cannot be represented this way, since it has negative degree. */
 BIGNUM** poly_alloc(size_t d) {
   BIGNUM** poly = malloc(sizeof(BIGNUM*) * (d + 1));
@@ -353,6 +366,11 @@ void group_free(group_t group) {
   BN_free(group.p);
   BN_free(group.q);
   BN_free(group.g);
+}
+
+
+int jf_dkg(char params_file[], char net_folder[], private_key_t* pk) {
+  return BN_SUCCESS;
 }
 
 
