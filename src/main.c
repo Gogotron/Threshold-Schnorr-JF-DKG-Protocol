@@ -105,6 +105,51 @@ int horner (BIGNUM* res, BIGNUM* poly[], size_t d, BIGNUM* value, BIGNUM* q) {
   return BN_FAILURE;
 }
 
+int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t d, BIGNUM* q) {
+  BN_CTX* ctx = BN_CTX_new();
+  BIGNUM* poly = BN_new();
+  BIGNUM* sub_den = BN_new();
+  BIGNUM* den = BN_new();
+  BIGNUM* neg = BN_new();
+
+  if (ctx == NULL) goto err;
+
+  for (size_t i = 0; i < d; i++)
+  {
+    if (BN_one(poly) != BN_SUCCESS) goto err;
+    for (size_t j = 0; j < d; j++)
+    {
+      if (i != j)
+      {
+        if (BN_mod_sub(sub_den, index[i], index[j], q, ctx) != BN_SUCCESS) goto err;
+        if (BN_mod_inverse(den, sub_den, q, ctx) == NULL) goto err;
+        neg = index[j];
+        BN_set_negative(neg, 0);
+        if (BN_mod_mul(poly, poly, neg, q, ctx) != BN_SUCCESS) goto err;
+        if (BN_mod_mul(poly, poly, den, q, ctx) != BN_SUCCESS) goto err;
+      }
+    }
+    if (BN_mod_mul(poly, poly, values[i], q, ctx) != BN_SUCCESS) goto err;
+    if (BN_mod_add(res, res, poly, q, ctx) != BN_SUCCESS) goto err;
+  }
+
+  BN_CTX_free(ctx);
+  BN_free(poly);
+  BN_free(sub_den);
+  BN_free(den);
+  BN_free(neg);
+
+  return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+  BN_free(poly);
+  BN_free(sub_den);
+  BN_free(den);
+  BN_free(neg);
+
+  return BN_FAILURE;
+}
 
 /* Depending on whether we're in big endian or little endian, we use the corresponding (le)bin2bn function. */
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
