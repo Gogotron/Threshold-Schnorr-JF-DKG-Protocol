@@ -79,10 +79,12 @@ int initialize(size_t* index, size_t n) {
     pid_t other_pid = atoi(line);
     if (other_pid == pid)
       *index = i;
+  }
 
-    size_t len = strlen("netdata/") + strlen(line) + strlen(".txt") + 1;
+  for (size_t i = 0; i < n; i++) {
+    size_t len = strlen("netdata/") + 3 + strlen(".txt") + 1;
     private_file_names[i] = malloc(sizeof(char) * len);
-    snprintf(private_file_names[i], len, "netdata/%d.txt", other_pid);
+    snprintf(private_file_names[i], len, "netdata/%03ld.txt", i);
   }
 
   private_file = (netfile_t) { 0, private_file_names[*index] };
