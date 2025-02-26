@@ -169,7 +169,7 @@ int verify_equality(bool* equal, group_t group, size_t t, BIGNUM* A[t+1], BIGNUM
 }
 
 
-int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n], BIGNUM* z) {
+int round1(group_t group, size_t t, size_t n, bool qual[n], BIGNUM* A[t+1], BIGNUM* s[n], BIGNUM* z) {
   BIGNUM** poly = poly_alloc(t);
   BIGNUM* A_k = BN_new();
   BN_CTX* ctx = BN_CTX_new();
@@ -196,6 +196,8 @@ int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n], BIGN
 
   /* Compute s_ij */
   for (size_t j = 0; j < n; j++) {
+    if (!qual[j]) continue;
+
     /* s_ij = f_i(j) mod q */
     if (size2bn(BN_j, j+1) != BN_SUCCESS) goto err;
     if (horner(s_j, poly, t, BN_j, group.q) != BN_SUCCESS) goto err;
@@ -222,8 +224,10 @@ int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n], BIGN
 }
 
 
-int round2(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
+int round2(group_t group, size_t t, size_t n, bool qual[n], BIGNUM* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
   for (size_t i = 0; i < n; i++) {
+    if (!qual[j]) continue;
+
     bool equal;
     if (verify_equality(&equal, group, t, A[i], s[i], j) == BN_FAILURE) goto err;
 
@@ -255,20 +259,22 @@ int round3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
 }
 
 
-int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], size_t j, bool qual[n], BIGNUM* pub_val[t+1], BIGNUM* share) {
+int round4(group_t group, size_t t, size_t n, bool qual[n], BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], size_t j, bool qual_prime[n], BIGNUM* pub_val[t+1], BIGNUM* share) {
   BN_CTX* ctx = BN_CTX_new();
 
   if (ctx == NULL) goto err;
 
   /* Compute the set QUAL */
+  for (size_t i = 0; i < n; i++)
+    qual_prime[i] = qual[i];
   for (size_t i = 0; i < n; i++) {
-    qual[i] = true;
+    if (!qual_prime[i]) continue;
 
     for (size_t j = 0; j < n; j++) {
       if (complaints[i][j]) {
         if (reveals[i][j] == NULL) {
           /* disqual */
-          qual[i] = false;
+          qual_prime[i] = false;
           break;
         }
 
@@ -277,7 +283,7 @@ int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], b
 
         if (!equal) {
           /* disqual */
-          qual[i] = false;
+          qual_prime[i] = false;
           break;
         }
       }
@@ -288,7 +294,7 @@ int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], b
   for (size_t k = 0; k <= t; k++) {
     if (BN_one(pub_val[k]) != BN_SUCCESS) goto err;
     for (size_t i = 0; i < n; i++) {
-      if (qual[i]) {
+      if (qual_prime[i]) {
         if(BN_mod_mul(pub_val[k], pub_val[k], A[i][k], group.p, ctx) != BN_SUCCESS) goto err;
       }
     }
@@ -297,7 +303,7 @@ int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], b
   /* Compute private share of the secret. */
   BN_zero(share);
   for (size_t i = 0; i < n; i++) {
-    if (qual[i]) {
+    if (qual_prime[i]) {
       if(BN_mod_add(share, share, complaints[i][j] ? reveals[i][j] : s[i], group.q, ctx) != BN_SUCCESS) goto err;
     }
   }
@@ -369,7 +375,7 @@ void group_free(group_t group) {
 }
 
 
-int jf_dkg(group_t group, size_t t, size_t n, bool qual, size_t index, private_key_t* pk) {
+int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, private_key_t* pk) {
   {
   /* Round 1 */
   BIGNUM* A_i[t+1];
@@ -385,7 +391,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual, size_t index, private_k
   BIGNUM* z_i = BN_new();
   if (z_i == NULL) goto err;
 
-  if (round1(group, t, n, A_i, s_i, z_i) != BN_SUCCESS) goto err;
+  if (round1(group, t, n, qual, A_i, s_i, z_i) != BN_SUCCESS) goto err;
 
   for (size_t k = 0; k <= t; k++) {
     if (send_pub((data_t) { VERIF, index, k, A_i[k] }) == SEND_ERR) goto err;
@@ -439,7 +445,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual, size_t index, private_k
   /* Round 2 */
   bool complaints_j[n];
 
-  if (round2(group, t, n, A, s_j, index, complaints_j) != BN_SUCCESS) goto err;
+  if (round2(group, t, n, qual, A, s_j, index, complaints_j) != BN_SUCCESS) goto err;
 
   for (size_t i = 0; i < n; i++)
     if (complaints_j[i]) {
@@ -518,7 +524,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual, size_t index, private_k
     if (pub_val[k] == NULL) goto err;
   }
 
-  if (round4(group, t, n, A, s_j, complaints, reveals, index, qual_prime, pub_val, share) != BN_SUCCESS) goto err;
+  if (round4(group, t, n, qual, A, s_j, complaints, reveals, index, qual_prime, pub_val, share) != BN_SUCCESS) goto err;
 
   printf("P_%ld calculates public value: y=", index);
   if (BN_print_fp(stdout, pub_val[0]) != BN_SUCCESS) goto err;
@@ -607,7 +613,7 @@ int main() {
     qual[i] = true;
 
   private_key_t pk;
-  jf_dkg(group, t, n, qual[n], index, &pk);
+  jf_dkg(group, t, n, qual, index, &pk);
 
   //for (size_t i = 0; i < n; i++)
   //  for (size_t k = 0; k <= t; k++)
