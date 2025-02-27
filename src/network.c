@@ -15,7 +15,8 @@
 #define FILE_ERR -1
 
 #define MAX_LINE_LENGTH 4096
-#define MAX_VALUE_LENGTH 1024
+
+#define NETDATA_FOLDER "netdata"
 
 
 typedef struct {
@@ -24,18 +25,22 @@ typedef struct {
 } netfile_t;
 
 
-netfile_t broadcast_file = { 0, "netdata/broadcasts.txt" };
+netfile_t broadcast_file = { 0, NETDATA_FOLDER"/broadcasts.txt" };
 netfile_t private_file;
-char** private_file_names;
 
 
-static void filewrite(const char filename[], char line[]) {
+static int filewrite(const char filename[], char line[]) {
   FILE* fp = fopen(filename, "a");
-  if (fp == NULL) exit(1);
+  if (fp == NULL) goto err;
 
   fprintf(fp, line);
 
   fclose(fp);
+
+  return 1;
+
+  err:
+  return FILE_ERR;
 }
 
 
@@ -70,9 +75,6 @@ int initialize(size_t* index, size_t n) {
     filewrite(broadcast_file.name, line);
   }
 
-  private_file_names = malloc(sizeof(char*) * n);
-  if (private_file_names == NULL) goto err;
-
   for (size_t i = 0; i < n; i++) {
     char line[MAX_LINE_LENGTH];
     while (fileread(&broadcast_file, line) == READ_STOP);
@@ -81,13 +83,11 @@ int initialize(size_t* index, size_t n) {
       *index = i;
   }
 
-  for (size_t i = 0; i < n; i++) {
-    size_t len = strlen("netdata/") + 3 + strlen(".txt") + 1;
-    private_file_names[i] = malloc(sizeof(char) * len);
-    snprintf(private_file_names[i], len, "netdata/%03ld.txt", i);
-  }
-
-  private_file = (netfile_t) { 0, private_file_names[*index] };
+  size_t len = strlen(NETDATA_FOLDER"/") + 3 + strlen(".txt") + 1;
+  char* filename = malloc(sizeof(char) * len);
+  if (filename == NULL) goto err;
+  snprintf(filename, len, NETDATA_FOLDER"/%03ld.txt", *index);
+  private_file = (netfile_t) { 0, filename };
 
   return 1;
 
@@ -153,7 +153,13 @@ int send_priv(data_t data, size_t dest) {
     default:
       goto err;
   }
-  filewrite(private_file_names[dest], line);
+
+  size_t len = strlen(NETDATA_FOLDER"/") + 3 + strlen(".txt") + 1;
+  {
+  char filename[len];
+  snprintf(filename, len, NETDATA_FOLDER"/%03ld.txt", dest);
+  filewrite(filename, line);
+  }
 
   return SEND_OK;
 
