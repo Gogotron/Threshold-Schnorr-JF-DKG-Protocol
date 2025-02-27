@@ -486,7 +486,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
 
   for (size_t j = 0; j < n; j++) {
     if (reveals_i[j] != NULL) {
-      send_pub((data_t) { SHARE, index, j, reveals_i[j] });
+      send_pub((data_t) { REVEAL, index, j, reveals_i[j] });
     }
   }
 
@@ -501,7 +501,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
     data_t data;
     while (receive_pub(&data) != RECEIVE_STOP) { /* check error val */
       switch (data.type) {
-        case SHARE:
+        case REVEAL:
           reveals[data.x][data.y] = data.n;
           break;
 
