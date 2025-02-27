@@ -163,7 +163,7 @@ static int fileread(netfile_t* netfile, char line[]) {
 }
 
 
-int initialize(size_t* index, size_t n) {
+int initialize(size_t* index, size_t n, bool reset_index) {
   pid_t pid = getpid();
   {
     char line[MAX_LINE_LENGTH];
@@ -175,7 +175,7 @@ int initialize(size_t* index, size_t n) {
     char line[MAX_LINE_LENGTH];
     while (fileread(&broadcast_file, line) == READ_STOP);
     pid_t other_pid = atoi(line);
-    if (other_pid == pid)
+    if (other_pid == pid && reset_index)
       *index = i;
   }
 
