@@ -14,7 +14,8 @@
 typedef enum {
   VERIF,
   SHARE,
-  COMPLAINT
+  COMPLAINT,
+  REVEAL
 } datatype_t;
 
 

@@ -227,7 +227,7 @@ int verify_equality(bool* equal, group_t group, size_t t, BIGNUM* A[t+1], BIGNUM
 }
 
 
-int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n], BIGNUM* z) {
+int round1(group_t group, size_t t, size_t n, bool qual[n], BIGNUM* A[t+1], BIGNUM* s[n], BIGNUM* z) {
   BIGNUM** poly = poly_alloc(t);
   BIGNUM* A_k = BN_new();
   BN_CTX* ctx = BN_CTX_new();
@@ -254,6 +254,8 @@ int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n], BIGN
 
   /* Compute s_ij */
   for (size_t j = 0; j < n; j++) {
+    if (!qual[j]) continue;
+
     /* s_ij = f_i(j) mod q */
     if (size2bn(BN_j, j+1) != BN_SUCCESS) goto err;
     if (horner(s_j, poly, t, BN_j, group.q) != BN_SUCCESS) goto err;
@@ -280,8 +282,10 @@ int round1(group_t group, size_t t, size_t n, BIGNUM* A[t+1], BIGNUM* s[n], BIGN
 }
 
 
-int round2(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
+int round2(group_t group, size_t t, size_t n, bool qual[n], BIGNUM* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
   for (size_t i = 0; i < n; i++) {
+    if (!qual[j]) continue;
+
     bool equal;
     if (verify_equality(&equal, group, t, A[i], s[i], j) == BN_FAILURE) goto err;
 
@@ -313,20 +317,22 @@ int round3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
 }
 
 
-int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], size_t j, bool qual[n], BIGNUM* pub_val[t+1], BIGNUM* share) {
+int round4(group_t group, size_t t, size_t n, bool qual[n], BIGNUM* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], size_t j, bool qual_prime[n], BIGNUM* pub_val[t+1], BIGNUM* share) {
   BN_CTX* ctx = BN_CTX_new();
 
   if (ctx == NULL) goto err;
 
   /* Compute the set QUAL */
+  for (size_t i = 0; i < n; i++)
+    qual_prime[i] = qual[i];
   for (size_t i = 0; i < n; i++) {
-    qual[i] = true;
+    if (!qual_prime[i]) continue;
 
     for (size_t j = 0; j < n; j++) {
       if (complaints[i][j]) {
         if (reveals[i][j] == NULL) {
           /* disqual */
-          qual[i] = false;
+          qual_prime[i] = false;
           break;
         }
 
@@ -335,7 +341,7 @@ int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], b
 
         if (!equal) {
           /* disqual */
-          qual[i] = false;
+          qual_prime[i] = false;
           break;
         }
       }
@@ -346,7 +352,7 @@ int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], b
   for (size_t k = 0; k <= t; k++) {
     if (BN_one(pub_val[k]) != BN_SUCCESS) goto err;
     for (size_t i = 0; i < n; i++) {
-      if (qual[i]) {
+      if (qual_prime[i]) {
         if(BN_mod_mul(pub_val[k], pub_val[k], A[i][k], group.p, ctx) != BN_SUCCESS) goto err;
       }
     }
@@ -355,7 +361,7 @@ int round4(group_t group, size_t t, size_t n, BIGNUM* A[n][t+1], BIGNUM* s[n], b
   /* Compute private share of the secret. */
   BN_zero(share);
   for (size_t i = 0; i < n; i++) {
-    if (qual[i]) {
+    if (qual_prime[i]) {
       if(BN_mod_add(share, share, complaints[i][j] ? reveals[i][j] : s[i], group.q, ctx) != BN_SUCCESS) goto err;
     }
   }
@@ -443,7 +449,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   BIGNUM* z_i = BN_new();
   if (z_i == NULL) goto err;
 
-  if (round1(group, t, n, A_i, s_i, z_i) != BN_SUCCESS) goto err;
+  if (round1(group, t, n, qual, A_i, s_i, z_i) != BN_SUCCESS) goto err;
 
   for (size_t k = 0; k <= t; k++) {
     if (send_pub((data_t) { VERIF, index, k, A_i[k] }) == SEND_ERR) goto err;
@@ -497,7 +503,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   /* Round 2 */
   bool complaints_j[n];
 
-  if (round2(group, t, n, A, s_j, index, complaints_j) != BN_SUCCESS) goto err;
+  if (round2(group, t, n, qual, A, s_j, index, complaints_j) != BN_SUCCESS) goto err;
 
   for (size_t i = 0; i < n; i++)
     if (complaints_j[i]) {
@@ -538,7 +544,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
 
   for (size_t j = 0; j < n; j++) {
     if (reveals_i[j] != NULL) {
-      send_pub((data_t) { SHARE, index, j, reveals_i[j] });
+      send_pub((data_t) { REVEAL, index, j, reveals_i[j] });
     }
   }
 
@@ -553,7 +559,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
     data_t data;
     while (receive_pub(&data) != RECEIVE_STOP) { /* check error val */
       switch (data.type) {
-        case SHARE:
+        case REVEAL:
           reveals[data.x][data.y] = data.n;
           break;
 
@@ -576,7 +582,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
     if (pub_val[k] == NULL) goto err;
   }
 
-  if (round4(group, t, n, A, s_j, complaints, reveals, index, qual_prime, pub_val, share) != BN_SUCCESS) goto err;
+  if (round4(group, t, n, qual, A, s_j, complaints, reveals, index, qual_prime, pub_val, share) != BN_SUCCESS) goto err;
 
   printf("P_%ld calculates public value: y=", index);
   if (BN_print_fp(stdout, pub_val[0]) != BN_SUCCESS) goto err;
@@ -611,7 +617,9 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   pk->t = t;
   pk->n = n;
   pk->y = pub_val[0];
-  pk->qual = qual_prime;
+  pk->qual = malloc(sizeof(BIGNUM*) * n);
+  for (size_t i = 0; i < n; i++)
+    pk->qual[i] = qual_prime[i];
   pk->y_shares = malloc(sizeof(BIGNUM*) * n);
   for (size_t i = 0; i < n; i++)
     if (qual_prime[i])
@@ -658,183 +666,12 @@ int main() {
   initialize(&index, n);
   printf("%ld\n", index);
 
-  /* Round 1 */
-  BIGNUM* A_i[t+1];
-  BIGNUM* s_i[n];
-  for (size_t k = 0; k <= t; k++) {
-    A_i[k] = BN_new();
-    if (A_i[k] == NULL) return EXIT_FAILURE;
-  }
-  for (size_t j = 0; j < n; j++) {
-    s_i[j] = BN_new();
-    if (s_i[j] == NULL) return EXIT_FAILURE;
-  }
-  BIGNUM* z_i = BN_new();
-  if (z_i == NULL) return EXIT_FAILURE;
-
-  if (round1(group, t, n, A_i, s_i, z_i) != BN_SUCCESS) return EXIT_FAILURE;
-
-  for (size_t k = 0; k <= t; k++) {
-    if (send_pub((data_t) { VERIF, index, k, A_i[k] }) == SEND_ERR) return EXIT_FAILURE;
-  }
-  for (size_t j = 0; j < n; j++) {
-    if (rand() % HONESTY_FACTOR != 0) {
-      /* Honest */
-      if (send_priv((data_t) { SHARE, index, j, s_i[j] }, j) == SEND_ERR) return EXIT_FAILURE;
-    } else {
-      /* Dishonest. */
-      if (send_priv((data_t) { SHARE, index, j, s_i[(j+1)%n] }, j) == SEND_ERR) return EXIT_FAILURE;
-    }
-  }
-
-  /* Ensure everyone has finished broadcasting. */
-  sleep(1);
-
-  BIGNUM* A[n][t+1];
-  BIGNUM* s_j[n];
-  for (size_t i = 0; i < n; i++) {
-    for (size_t k = 0; k <= t; k++) {
-      data_t data;
-      while (receive_pub(&data) == RECEIVE_STOP);  /* check error values */
-      switch (data.type) {
-        case VERIF:
-          A[data.x][data.y] = data.n;
-          break;
-
-        default:
-          /* panic */
-          return EXIT_FAILURE;
-      }
-    }
-
-    data_t data;
-    while (receive_priv(&data) == RECEIVE_STOP);
-    switch (data.type) {
-      case SHARE:
-        s_j[data.x] = data.n;
-        break;
-
-      default:
-        /* panic */
-        return EXIT_FAILURE;
-    }
-  }
-
-  /* Ensure everyone has finished reading. */
-  sleep(1);
-
-  /* Round 2 */
-  bool complaints_j[n];
-
-  if (round2(group, t, n, A, s_j, index, complaints_j) != BN_SUCCESS) return EXIT_FAILURE;
-
-  for (size_t i = 0; i < n; i++)
-    if (complaints_j[i]) {
-      send_pub((data_t) { COMPLAINT, i, index, NULL });
-    }
-
-  /* Ensure everyone has finished broadcasting. */
-  sleep(1);
-
-  bool complaints[n][n];
-  for (size_t i = 0; i < n; i++)
-    for (size_t j = 0; j < n; j++)
-      complaints[i][j] = false;
-  {
-    data_t data;
-    while (receive_pub(&data) == RECEIVE_CONTINUE) { /* check error val */
-      switch (data.type) {
-        case COMPLAINT:
-          complaints[data.x][data.y] = true;
-          break;
-
-        default:
-          /* panic */
-          return EXIT_FAILURE;
-      }
-    }
-  }
-
-  /* Ensure everyone has finished reading. */
-  sleep(1);
-
-  /* Round 3 */
-  BIGNUM* reveals_i[n];
-  for (size_t j = 0; j < n; j++)
-    reveals_i[j] = NULL;
-
-  if (round3(n, complaints[index], s_i, reveals_i) != BN_SUCCESS) return EXIT_FAILURE;
-
-  for (size_t j = 0; j < n; j++) {
-    if (reveals_i[j] != NULL) {
-      send_pub((data_t) { SHARE, index, j, reveals_i[j] });
-    }
-  }
-
-  /* Ensure everyone has finished broadcasting. */
-  sleep(1);
-
-  BIGNUM* reveals[n][n];
-  for (size_t i = 0; i < n; i++)
-    for (size_t j = 0; j < n; j++)
-      reveals[i][j] = NULL;
-  {
-    data_t data;
-    while (receive_pub(&data) != RECEIVE_STOP) { /* check error val */
-      switch (data.type) {
-        case SHARE:
-          reveals[data.x][data.y] = data.n;
-          break;
-
-        default:
-          /* panic */
-          return EXIT_FAILURE;
-      }
-    }
-  }
-
-  /* Final computations */
   bool qual[n];
-  BIGNUM* pub_val[t+1];
-  BIGNUM* share;
-
-  share = BN_new();
-  if (share == NULL) return EXIT_FAILURE;
-  for (size_t k = 0; k <= t; k++) {
-    pub_val[k] = BN_new();
-    if (pub_val[k] == NULL) return EXIT_FAILURE;
-  }
-
-  if (round4(group, t, n, A, s_j, complaints, reveals, index, qual, pub_val, share) != BN_SUCCESS) return EXIT_FAILURE;
-
-  printf("P_%ld calculates public value: y=", index);
-  if (BN_print_fp(stdout, pub_val[0]) != BN_SUCCESS) return EXIT_FAILURE;
-  printf("\n");
-  for (size_t k = 1 ; k <= t; k++) {
-    printf("P_%ld calculates public verification value: A_%ld=", index, k);
-    if (BN_print_fp(stdout, pub_val[k]) != BN_SUCCESS) return EXIT_FAILURE;
-    printf("\n");
-  }
-  printf("P_%ld calculates its share of the secret: s_%ld=", index, index);
-  if (BN_print_fp(stdout, share) != BN_SUCCESS) return EXIT_FAILURE;
-  printf("\n");
-  printf("P_%ld's additive component of the secret is: z_%ld=", index, index);
-  if (BN_print_fp(stdout, z_i) != BN_SUCCESS) return EXIT_FAILURE;
-  printf("\n");
-
-  printf("The qualified parties are: { ");
   for (size_t i = 0; i < n; i++)
-    if (qual[i])
-      printf("%ld, ", i);
-  printf("}\n");
+    qual[i] = true;
 
-  bool equal;
-  if (verify_equality(&equal, group, t, pub_val, share, index) == BN_FAILURE) return EXIT_FAILURE;
-  if (equal) {
-    printf("Private share matches public verification value.\n");
-  } else {
-    printf("Private share DOES NOT match public verification value.\n");
-  }
+  private_key_t pk;
+  jf_dkg(group, t, n, qual, index, &pk);
 
   //for (size_t i = 0; i < n; i++)
   //  for (size_t k = 0; k <= t; k++)
