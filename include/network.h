@@ -1,8 +1,9 @@
-#include <openssl/bn.h>
-
-
 #ifndef NETWORK_H
 #define NETWORK_H
+
+#include <stdbool.h>
+
+#include <openssl/bn.h>
 
 #define SEND_OK 0
 #define SEND_ERR -1
@@ -27,7 +28,7 @@ typedef struct data_t {
 } data_t;
 
 
-int initialize(size_t* index, size_t n);
+int initialize(size_t* index, size_t n, bool reset_index);
 
 
 int send_pub(data_t data);

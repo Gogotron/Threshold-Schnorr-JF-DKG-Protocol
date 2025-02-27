@@ -605,7 +605,7 @@ int main() {
   printf("n=%ld\n", n);
 
   size_t index;
-  initialize(&index, n);
+  initialize(&index, n, true);
   printf("%ld\n", index);
 
   bool qual[n];
