@@ -105,28 +105,54 @@ int horner (BIGNUM* res, BIGNUM* poly[], size_t d, BIGNUM* value, BIGNUM* q) {
   return BN_FAILURE;
 }
 
-int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t d, BIGNUM* q) {
+int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t n, BIGNUM* q) {
   BN_CTX* ctx = BN_CTX_new();
   BIGNUM* poly = BN_new();
   BIGNUM* sub_den = BN_new();
   BIGNUM* den = BN_new();
   BIGNUM* neg = BN_new();
+  BIGNUM* BN_zero = BN_new();
 
   if (ctx == NULL) goto err;
 
-  for (size_t i = 0; i < d; i++)
+  for (size_t i = 0; i < n; i++)
   {
     if (BN_one(poly) != BN_SUCCESS) goto err;
-    for (size_t j = 0; j < d; j++)
+    for (size_t j = 0; j < n; j++)
     {
       if (i != j)
       {
         if (BN_mod_sub(sub_den, index[i], index[j], q, ctx) != BN_SUCCESS) goto err;
+        printf("sub_den = ");
+        BN_print_fp(stdout, sub_den);
+        printf("\n");
+
         if (BN_mod_inverse(den, sub_den, q, ctx) == NULL) goto err;
-        neg = index[j];
-        BN_set_negative(neg, 0);
+        printf("den = ");
+        BN_print_fp(stdout, den);
+        printf("\n");
+
+        /*printf("0 = ");
+        BN_print_fp(stdout, BN_zero);
+        printf("\n");*/
+
+        printf("index = ");
+        BN_copy(neg, index[j]);
+        BN_print_fp(stdout, neg);
+        printf("\n");
+        /*BN_set_negative(neg, 1);
+        BN_mod_add(neg, neg, q, q, ctx);
+        BN_print_fp(stdout, neg);
+        printf("\n");*/
+
+        if (BN_mod_sub(neg, BN_zero, neg, q, ctx) != BN_SUCCESS) goto err;
+        printf("neg = ");
+        BN_print_fp(stdout, neg);
+        printf("\n");
+
         if (BN_mod_mul(poly, poly, neg, q, ctx) != BN_SUCCESS) goto err;
         if (BN_mod_mul(poly, poly, den, q, ctx) != BN_SUCCESS) goto err;
+        //BN_set_negative(neg, 0);
       }
     }
     if (BN_mod_mul(poly, poly, values[i], q, ctx) != BN_SUCCESS) goto err;
@@ -138,6 +164,7 @@ int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t d, BIGNUM* q
   BN_free(sub_den);
   BN_free(den);
   BN_free(neg);
+  BN_free(BN_zero);
 
   return BN_SUCCESS;
 
@@ -147,6 +174,7 @@ int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t d, BIGNUM* q
   BN_free(sub_den);
   BN_free(den);
   BN_free(neg);
+  BN_free(BN_zero);
 
   return BN_FAILURE;
 }
@@ -836,5 +864,58 @@ int main() {
   //    BN_free(pub_val[j][k]);
   //group_free(group);
 
-  //return EXIT_SUCCESS;
+  //BIGNUM* base[3] = {(BIGNUM*) 1, (BIGNUM*) 2, (BIGNUM*) 3};
+  //BIGNUM* values[3] = {(BIGNUM*) 4, (BIGNUM*) 4, (BIGNUM*) 1};
+  BIGNUM* hopeone = BN_new();
+  BIGNUM* seven = BN_new();
+  /*BIGNUM* one = BN_new();
+  BIGNUM* two = BN_new();
+  BIGNUM* three = BN_new();
+  BIGNUM* four = BN_new();*/
+
+  const char *s = "7";
+  const char *un = "1";
+  const char *deux = "2";
+  const char *trois = "3";
+  const char *quatre = "6";
+
+  BIGNUM* base[3];
+  BIGNUM* values[3];
+  for (int i = 0; i < 3; i++)
+  {
+    base[i] = BN_new();
+    if (base[i] == NULL) return EXIT_FAILURE;
+    values[i] = BN_new();
+    if (values[i] == NULL) return EXIT_FAILURE;
+  }
+  
+  if (BN_hex2bn(&seven, s) != BN_SUCCESS) return EXIT_FAILURE;
+  if (BN_hex2bn(&base[0], un) != BN_SUCCESS) return EXIT_FAILURE;
+  if (BN_hex2bn(&base[1], deux) != BN_SUCCESS) return EXIT_FAILURE;
+  if (BN_hex2bn(&base[2], trois) != BN_SUCCESS) return EXIT_FAILURE;
+  if (BN_hex2bn(&values[0], quatre) != BN_SUCCESS) return EXIT_FAILURE;
+  if (BN_hex2bn(&values[1], quatre) != BN_SUCCESS) return EXIT_FAILURE;
+  if (BN_hex2bn(&values[2], trois) != BN_SUCCESS) return EXIT_FAILURE;
+
+  //BIGNUM* base[] = { one, two, three };
+
+  //BIGNUM* values[] = { four, four, one };
+
+  BN_print_fp(stdout, seven);
+  BN_print_fp(stdout, base[0]);
+
+  interpol(hopeone, base, values, (size_t) 3, seven);
+  //printf("here");
+
+  if (BN_print_fp(stdout, hopeone) != BN_SUCCESS) return EXIT_FAILURE;
+
+  /*BN_free(hopeone);
+  BN_free(seven);
+  for (int i = 0; i < 3; i++)
+  {
+    BN_free(base[i]);
+    BN_free(values[i]);
+  }*/
+
+  return EXIT_SUCCESS;
 }
