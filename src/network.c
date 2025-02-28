@@ -31,6 +31,12 @@ netfile_t private_file;
 
 static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
   switch (data.type) {
+    case SYNC:
+      printf("%ld connects\n", data.x);
+      /* check return value */
+      snprintf(line, MAX_LINE_LENGTH, "SYNC %ld\n", data.x);
+      break;
+
     case VERIF:
       {
         char* digits = BN_bn2hex(data.n);
@@ -88,7 +94,19 @@ static int line2data(char line[MAX_LINE_LENGTH], data_t* data) {
       break;
 
     case 'S':
-      data->type = SHARE;
+      switch (typename[1]) {
+        case 'Y':
+          data->type = SYNC;
+          break;
+
+        case 'H':
+          data->type = SHARE;
+          break;
+
+        default:
+          /* panic */
+          goto err;
+      }
       break;
 
     case 'C':
@@ -100,21 +118,26 @@ static int line2data(char line[MAX_LINE_LENGTH], data_t* data) {
       break;
 
     default:
+      /* panic */
       goto err;
   }
 
-  /* Read indices */
-  int lead;
-  sscanf(line, "%*s %zu %zu %n", &data->x, &data->y, &lead);
 
-  /* Read bignum */
+  /* Read indices and number */
+  data->n = NULL;
   switch (data->type) {
+    case SYNC:
+      sscanf(line, "%*s %zu", &data->x);
+      data->y = 0;
+      break;
+
     case COMPLAINT:
-      data->n = NULL;
+      sscanf(line, "%*s %zu %zu", &data->x, &data->y);
       break;
 
     default:
-      data->n = NULL;
+      int lead;
+      sscanf(line, "%*s %zu %zu %n", &data->x, &data->y, &lead);
       if (BN_hex2bn(&data->n, line+lead) == BN_FAILURE) goto err;
   }
 

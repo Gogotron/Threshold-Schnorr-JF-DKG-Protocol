@@ -13,6 +13,7 @@
 #define RECEIVE_ERR -1
 
 typedef enum {
+  SYNC,
   VERIF,
   SHARE,
   COMPLAINT,
