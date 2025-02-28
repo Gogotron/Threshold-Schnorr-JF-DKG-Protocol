@@ -675,18 +675,5 @@ int main() {
   private_key_t pk;
   if (jf_dkg(group, t, n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
 
-  //for (size_t i = 0; i < n; i++)
-  //  for (size_t k = 0; k <= t; k++)
-  //    BN_free(A[i][k]);
-  //for (size_t i = 0; i < n; i++)
-  //  for (size_t j = 0; j < n; j++)
-  //    BN_free(s[i][j]);
-  //for (size_t j = 0; j < n; j++)
-  //  BN_free(share[j]);
-  //for (size_t j = 0; j < n; j++)
-  //  for (size_t k = 0; k <= t; k++)
-  //    BN_free(pub_val[j][k]);
-  //group_free(group);
-
-  //return EXIT_SUCCESS;
+  return EXIT_SUCCESS;
 }
