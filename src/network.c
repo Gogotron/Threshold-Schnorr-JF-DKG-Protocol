@@ -190,14 +190,17 @@ int initialize(size_t* index, size_t n, bool reset_index) {
   pid_t pid = getpid();
   {
     char line[MAX_LINE_LENGTH];
-    snprintf(line, MAX_LINE_LENGTH, "%d\n", pid);
+    data2line((data_t) { SYNC, pid, 0, NULL }, line);
     filewrite(broadcast_file.name, line);
   }
 
   for (size_t i = 0; i < n; i++) {
     char line[MAX_LINE_LENGTH];
     while (fileread(&broadcast_file, line) == READ_STOP);
-    pid_t other_pid = atoi(line);
+    data_t data;
+    line2data(line, &data);
+    if (data.type != SYNC) goto err;
+    pid_t other_pid = data.x;
     if (other_pid == pid && reset_index)
       *index = i;
   }
