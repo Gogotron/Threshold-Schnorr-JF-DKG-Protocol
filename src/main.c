@@ -283,8 +283,12 @@ int round1(group_t group, size_t t, size_t n, bool qual[n], BIGNUM* A[t+1], BIGN
 
 
 int round2(group_t group, size_t t, size_t n, bool qual[n], BIGNUM* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
+  if (!qual[j]) goto err;
+
   for (size_t i = 0; i < n; i++) {
-    if (!qual[j]) continue;
+    complaints[i] = false;
+
+    if (!qual[i]) continue;
 
     bool equal;
     if (verify_equality(&equal, group, t, A[i], s[i], j) == BN_FAILURE) goto err;
@@ -434,6 +438,8 @@ void group_free(group_t group) {
 
 
 int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, private_key_t* pk) {
+  if (!qual[index]) goto err;
+
   {
   /* Round 1 */
   BIGNUM* A_i[t+1];
@@ -443,8 +449,10 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
     if (A_i[k] == NULL) goto err;
   }
   for (size_t j = 0; j < n; j++) {
-    s_i[j] = BN_new();
-    if (s_i[j] == NULL) goto err;
+    if (qual[j]) {
+      s_i[j] = BN_new();
+      if (s_i[j] == NULL) goto err;
+    }
   }
   BIGNUM* z_i = BN_new();
   if (z_i == NULL) goto err;
@@ -455,12 +463,14 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
     if (send_pub((data_t) { VERIF, index, k, A_i[k] }) == SEND_ERR) goto err;
   }
   for (size_t j = 0; j < n; j++) {
-    if (rand() % HONESTY_FACTOR != 0) {
-      /* Honest */
-      if (send_priv((data_t) { SHARE, index, j, s_i[j] }, j) == SEND_ERR) goto err;
-    } else {
-      /* Dishonest. */
-      if (send_priv((data_t) { SHARE, index, j, s_i[(j+1)%n] }, j) == SEND_ERR) goto err;
+    if (qual[j]) {
+      if (rand() % HONESTY_FACTOR != 0) {
+        /* Honest */
+        if (send_priv((data_t) { SHARE, index, j, s_i[j] }, j) == SEND_ERR) goto err;
+      } else {
+        /* Dishonest. */
+        if (send_priv((data_t) { SHARE, index, j, s_i[(j+1)%n] }, j) == SEND_ERR) goto err;
+      }
     }
   }
 
@@ -470,6 +480,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   BIGNUM* A[n][t+1];
   BIGNUM* s_j[n];
   for (size_t i = 0; i < n; i++) {
+    if (!qual[i]) continue;
     for (size_t k = 0; k <= t; k++) {
       data_t data;
       while (receive_pub(&data) == RECEIVE_STOP);  /* check error values */
@@ -674,6 +685,11 @@ int main() {
 
   private_key_t pk;
   if (jf_dkg(group, t, n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
+
+  sleep(1);
+
+  if (pk.qual[index])
+    if (jf_dkg(group, t, n, pk.qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
 
   return EXIT_SUCCESS;
 }
