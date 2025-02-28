@@ -675,21 +675,23 @@ int main() {
   printf("t=%ld\n", t);
   printf("n=%ld\n", n);
 
-  size_t index;
-  initialize(&index, n, true);
-  printf("%ld\n", index);
-
   bool qual[n];
   for (size_t i = 0; i < n; i++)
     qual[i] = true;
+
+  size_t index;
+  synchronize(&index, n, true, qual);
+  printf("%ld\n", index);
 
   private_key_t pk;
   if (jf_dkg(group, t, n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
 
   sleep(1);
 
-  if (pk.qual[index])
+  if (pk.qual[index]) {
+    synchronize(&index, n, false, pk.qual);
     if (jf_dkg(group, t, n, pk.qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
+  }
 
   return EXIT_SUCCESS;
 }

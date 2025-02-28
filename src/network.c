@@ -186,7 +186,7 @@ static int fileread(netfile_t* netfile, char line[]) {
 }
 
 
-int initialize(size_t* index, size_t n, bool reset_index) {
+int synchronize(size_t* index, size_t n, bool reset_index, bool qual[n]) {
   if (reset_index) {
     pid_t pid = getpid();
     {
@@ -213,11 +213,13 @@ int initialize(size_t* index, size_t n, bool reset_index) {
     }
 
     for (size_t i = 0; i < n; i++) {
+      if (!qual[i]) continue;
       char line[MAX_LINE_LENGTH];
       while (fileread(&broadcast_file, line) == READ_STOP);
       data_t data;
       line2data(line, &data);
       if (data.type != SYNC) goto err;
+      if (!qual[data.x]) goto err;
     }
   }
 
