@@ -7,6 +7,7 @@
 #include <endian.h>
 
 #include "network.h"
+#include "poly.h"
 
 
 #define BN_SUCCESS 1
@@ -36,7 +37,7 @@ typedef struct private_key_t {
 } private_key_t;
 
 
-/* Allocate a polynomial of degree d. The 0 polynomial cannot be represented this way, since it has negative degree. */
+/* Allocate a polynomial of degree d. The 0 polynomial cannot be represented this way, since it has negative degree. 
 BIGNUM** poly_alloc(size_t d) {
   BIGNUM** poly = malloc(sizeof(BIGNUM*) * (d + 1));
   if (poly == NULL)
@@ -70,12 +71,12 @@ void poly_free(BIGNUM* poly[], size_t d) {
 
 int poly_rand(BIGNUM* poly[], size_t d, BIGNUM* q) {
   /* Initialize random d-1 coefficients. */
-  for (size_t i = 0; i < d; i++) {
+  /*for (size_t i = 0; i < d; i++) {
     if (BN_rand_range(poly[i], q) != BN_SUCCESS) return BN_FAILURE;
   }
 
   /* Ensure last coefficient is not 0. */
-  do {
+  /*do {
     if (BN_rand_range(poly[d], q) != BN_SUCCESS) return BN_FAILURE;
   } while (BN_is_zero(poly[d]));
 
@@ -84,7 +85,7 @@ int poly_rand(BIGNUM* poly[], size_t d, BIGNUM* q) {
 
 
 /* Evaluate poly of degree d at value. */
-int horner (BIGNUM* res, BIGNUM* poly[], size_t d, BIGNUM* value, BIGNUM* q) {
+/*int horner (BIGNUM* res, BIGNUM* poly[], size_t d, BIGNUM* value, BIGNUM* q) {
   BN_CTX* ctx = BN_CTX_new();
 
   if (ctx == NULL) goto err;
@@ -106,7 +107,7 @@ int horner (BIGNUM* res, BIGNUM* poly[], size_t d, BIGNUM* value, BIGNUM* q) {
 }
 
 /* Lagrange (French :-p) interpolation on 0. Coordinates are (index[i], values[i]). Result is written in res */
-int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t n, BIGNUM* q) {
+/*int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t n, BIGNUM* q) {
   BN_CTX* ctx = BN_CTX_new();
   BIGNUM* poly = BN_new();
   BIGNUM* sub_den = BN_new();
@@ -124,23 +125,23 @@ int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t n, BIGNUM* q
       if (i != j)
       {
         /* sub_den = index[i] - index[j] mod p */
-        if (BN_mod_sub(sub_den, index[i], index[j], q, ctx) != BN_SUCCESS) goto err;
+        /*if (BN_mod_sub(sub_den, index[i], index[j], q, ctx) != BN_SUCCESS) goto err;
 
         /* den = (index[i] - index[j])^(-1) mod p */
-        if (BN_mod_inverse(den, sub_den, q, ctx) == NULL) goto err;
+        /*if (BN_mod_inverse(den, sub_den, q, ctx) == NULL) goto err;
         
         /* neg = 0 - index[j] mod p */
-        BN_copy(neg, index[j]);
+        /*BN_copy(neg, index[j]);
         if (BN_mod_sub(neg, BN_zero, neg, q, ctx) != BN_SUCCESS) goto err;
         
         /* At the end of those two lines, we have poly = poly * den * neg*/
-        if (BN_mod_mul(poly, poly, neg, q, ctx) != BN_SUCCESS) goto err;
+        /*if (BN_mod_mul(poly, poly, neg, q, ctx) != BN_SUCCESS) goto err;
         if (BN_mod_mul(poly, poly, den, q, ctx) != BN_SUCCESS) goto err;
       }
     }
 
     /* At the end of those two lines, we have res = res + poly * values[i] */
-    if (BN_mod_mul(poly, poly, values[i], q, ctx) != BN_SUCCESS) goto err;
+    /*if (BN_mod_mul(poly, poly, values[i], q, ctx) != BN_SUCCESS) goto err;
     if (BN_mod_add(res, res, poly, q, ctx) != BN_SUCCESS) goto err;
   }
 
@@ -162,7 +163,7 @@ int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t n, BIGNUM* q
   BN_free(BN_zero);
 
   return BN_FAILURE;
-}
+}/*
 
 /* Depending on whether we're in big endian or little endian, we use the corresponding (le)bin2bn function. */
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
