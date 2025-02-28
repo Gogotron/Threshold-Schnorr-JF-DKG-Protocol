@@ -617,7 +617,8 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   pk->t = t;
   pk->n = n;
   pk->y = pub_val[0];
-  pk->qual = malloc(sizeof(BIGNUM*) * n);
+  pk->qual = malloc(sizeof(bool) * n);
+  if (pk->qual == NULL) goto err;
   for (size_t i = 0; i < n; i++)
     pk->qual[i] = qual_prime[i];
   pk->y_shares = malloc(sizeof(BIGNUM*) * n);
@@ -627,6 +628,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   pk->index = index;
   pk->z_i = z_i;
   pk->s_j = malloc(sizeof(BIGNUM*) * n);
+  if (pk->s_j == NULL) goto err;
   for (size_t i = 0; i < n; i++)
     if (qual_prime[i])
       pk->s_j[i] = complaints[i][index] ? reveals[i][index] : s_j[i];
@@ -671,7 +673,7 @@ int main() {
     qual[i] = true;
 
   private_key_t pk;
-  jf_dkg(group, t, n, qual, index, &pk);
+  if (jf_dkg(group, t, n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
 
   //for (size_t i = 0; i < n; i++)
   //  for (size_t k = 0; k <= t; k++)
