@@ -562,8 +562,9 @@ int main() {
   sleep(1);
 
   if (pk.qual[index]) {
+    private_key_t pk_prime;
     resynchronize(n, pk.qual);
-    if (jf_dkg(group, t, n, pk.qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
+    if (jf_dkg(group, t, n, pk.qual, index, &pk_prime) == BN_FAILURE) return EXIT_FAILURE;
   }
 
   return EXIT_SUCCESS;
