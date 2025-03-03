@@ -27,6 +27,7 @@ typedef struct {
 
 netfile_t broadcast_file = { 0, NETDATA_FOLDER"/broadcasts.txt" };
 netfile_t private_file;
+size_t src;
 
 
 static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
@@ -186,7 +187,7 @@ static int fileread(netfile_t* netfile, char line[]) {
 }
 
 
-int synchronize(size_t* index, size_t n, bool reset_index, bool qual[n]) {
+int initialize(size_t* index, size_t n, bool reset_index, bool qual[n]) {
   if (reset_index) {
     pid_t pid = getpid();
     {
@@ -205,7 +206,11 @@ int synchronize(size_t* index, size_t n, bool reset_index, bool qual[n]) {
       if (other_pid == pid)
         *index = i;
     }
+
+    src = *index;
   } else {
+    src = *index;
+
     {
       char line[MAX_LINE_LENGTH];
       data2line((data_t) { SYNC, *index, 0, NULL }, line);
@@ -226,8 +231,32 @@ int synchronize(size_t* index, size_t n, bool reset_index, bool qual[n]) {
   size_t len = strlen(NETDATA_FOLDER"/") + 3 + strlen(".txt") + 1;
   char* filename = malloc(sizeof(char) * len);
   if (filename == NULL) goto err;
-  snprintf(filename, len, NETDATA_FOLDER"/%03ld.txt", *index);
+  snprintf(filename, len, NETDATA_FOLDER"/%03ld.txt", src);
   private_file = (netfile_t) { 0, filename };
+
+  return 1;
+
+  err:
+  return 0;
+}
+
+
+int resynchronize(size_t n, bool qual[n]) {
+  {
+    char line[MAX_LINE_LENGTH];
+    data2line((data_t) { SYNC, src, 0, NULL }, line);
+    filewrite(broadcast_file.name, line);
+  }
+
+  for (size_t i = 0; i < n; i++) {
+    if (!qual[i]) continue;
+    char line[MAX_LINE_LENGTH];
+    while (fileread(&broadcast_file, line) == READ_STOP);
+    data_t data;
+    line2data(line, &data);
+    if (data.type != SYNC) goto err;
+    if (!qual[data.x]) goto err;
+  }
 
   return 1;
 

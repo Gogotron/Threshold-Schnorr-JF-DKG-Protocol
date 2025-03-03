@@ -553,7 +553,7 @@ int main() {
     qual[i] = true;
 
   size_t index;
-  synchronize(&index, n, true, qual);
+  initialize(&index, n, true, qual);
   printf("%ld\n", index);
 
   private_key_t pk;
@@ -562,7 +562,7 @@ int main() {
   sleep(1);
 
   if (pk.qual[index]) {
-    synchronize(&index, n, false, pk.qual);
+    resynchronize(n, pk.qual);
     if (jf_dkg(group, t, n, pk.qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
   }
 

@@ -29,7 +29,10 @@ typedef struct data_t {
 } data_t;
 
 
-int synchronize(size_t* index, size_t n, bool reset_index, bool qual[n]);
+int initialize(size_t* index, size_t n, bool reset_index, bool qual[n]);
+
+
+int resynchronize(size_t n, bool qual[n]);
 
 
 int send_pub(data_t data);
