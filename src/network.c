@@ -210,22 +210,7 @@ int initialize(size_t* index, size_t n, bool reset_index, bool qual[n]) {
     src = *index;
   } else {
     src = *index;
-
-    {
-      char line[MAX_LINE_LENGTH];
-      data2line((data_t) { SYNC, *index, 0, NULL }, line);
-      filewrite(broadcast_file.name, line);
-    }
-
-    for (size_t i = 0; i < n; i++) {
-      if (!qual[i]) continue;
-      char line[MAX_LINE_LENGTH];
-      while (fileread(&broadcast_file, line) == READ_STOP);
-      data_t data;
-      line2data(line, &data);
-      if (data.type != SYNC) goto err;
-      if (!qual[data.x]) goto err;
-    }
+    if (resynchronize(n, qual) == 0) goto err;
   }
 
   size_t len = strlen(NETDATA_FOLDER"/") + 3 + strlen(".txt") + 1;
