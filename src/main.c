@@ -321,20 +321,45 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   BIGNUM* reveals[n][n];
   bool qual_prime[n];
   BIGNUM* pub_val[t+1];
+  pk->qual = malloc(sizeof(bool) * n);
+  pk->y_shares = malloc(sizeof(BIGNUM*) * n);
+  pk->s_j = malloc(sizeof(BIGNUM*) * n);
+
+  for (size_t k = 0; k <= t; k++)
+    A_i[k] = BN_new();
+  for (size_t j = 0; j < n; j++)
+    if (qual[j])
+      s_i[j] = BN_new();
+  BIGNUM* z_i = BN_new();
+  for (size_t i = 0; i < n; i++)
+    if (qual[i])
+      for (size_t k = 0; k <= t; k++)
+        A[i][k] = NULL;
+  for (size_t i = 0; i < n; i++)
+    if (qual[i])
+      s_j[i] = NULL;
+  for (size_t j = 0; j < n; j++)
+    reveals_i[j] = NULL;
+  for (size_t i = 0; i < n; i++)
+    for (size_t j = 0; j < n; j++)
+      reveals[i][j] = NULL;
+  BIGNUM* share = BN_new();
+  for (size_t k = 0; k <= t; k++)
+    pub_val[k] = BN_new();
+  if (pk->y_shares != NULL)
+    for (size_t i = 0; i < n; i++)
+      pk->y_shares[i] = NULL;
+  if (pk->s_j != NULL)
+    for (size_t i = 0; i < n; i++)
+      pk->s_j[i] = NULL;
 
   if (!qual[index]) goto err;
 
-  for (size_t k = 0; k <= t; k++) {
-    A_i[k] = BN_new();
+  for (size_t k = 0; k <= t; k++)
     if (A_i[k] == NULL) goto err;
-  }
-  for (size_t j = 0; j < n; j++) {
-    if (qual[j]) {
-      s_i[j] = BN_new();
+  for (size_t j = 0; j < n; j++)
+    if (qual[j])
       if (s_i[j] == NULL) goto err;
-    }
-  }
-  BIGNUM* z_i = BN_new();
   if (z_i == NULL) goto err;
 
   if (computation1(group, t, n, qual, A_i, s_i, z_i) != BN_SUCCESS) goto err;
@@ -424,9 +449,6 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   sleep(1);
   /* Round 2 end */
 
-  for (size_t j = 0; j < n; j++)
-    reveals_i[j] = NULL;
-
   if (computation3(n, complaints[index], s_i, reveals_i) != BN_SUCCESS) goto err;
 
   /* Round 3 start */
@@ -439,9 +461,6 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   /* Ensure everyone has finished broadcasting. */
   sleep(1);
 
-  for (size_t i = 0; i < n; i++)
-    for (size_t j = 0; j < n; j++)
-      reveals[i][j] = NULL;
   {
     data_t data;
     while (receive_pub(&data) != RECEIVE_END) { /* check error val */
@@ -459,14 +478,9 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   /* Round 3 end */
 
   /* Final computations */
-  BIGNUM* share;
-
-  share = BN_new();
   if (share == NULL) goto err;
-  for (size_t k = 0; k <= t; k++) {
-    pub_val[k] = BN_new();
+  for (size_t k = 0; k <= t; k++)
     if (pub_val[k] == NULL) goto err;
-  }
 
   if (computation4(group, t, n, qual, A, s_j, complaints, reveals, index, qual_prime, pub_val, share) != BN_SUCCESS) goto err;
 
@@ -503,11 +517,10 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   pk->t = t;
   pk->n = n;
   pk->y = pub_val[0];
-  pk->qual = malloc(sizeof(bool) * n);
   if (pk->qual == NULL) goto err;
   for (size_t i = 0; i < n; i++)
     pk->qual[i] = qual_prime[i];
-  pk->y_shares = malloc(sizeof(BIGNUM*) * n);
+  if (pk->y_shares == NULL) goto err;
   for (size_t i = 0; i < n; i++)
     if (qual_prime[i]) {
       pk->y_shares[i] = BN_dup(A[i][0]);
@@ -515,7 +528,6 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
     }
   pk->index = index;
   pk->z_i = z_i;
-  pk->s_j = malloc(sizeof(BIGNUM*) * n);
   if (pk->s_j == NULL) goto err;
   for (size_t i = 0; i < n; i++)
     if (qual_prime[i]) {
