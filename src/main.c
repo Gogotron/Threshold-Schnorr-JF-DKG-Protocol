@@ -520,7 +520,8 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   pk->group = group;
   pk->t = t;
   pk->n = n;
-  pk->y = pub_val[0];
+  pk->y = BN_dup(pub_val[0]);
+  if (pk->y == NULL) goto err;
   if (pk->qual == NULL) goto err;
   for (size_t i = 0; i < n; i++)
     pk->qual[i] = qual_prime[i];
@@ -531,7 +532,8 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
       if (pk->y_shares[i] == NULL) goto err;
     }
   pk->index = index;
-  pk->z_i = z_i;
+  pk->z_i = BN_dup(z_i);
+  if (pk->z_i == NULL) goto err;
   if (pk->s_j == NULL) goto err;
   for (size_t i = 0; i < n; i++)
     if (qual_prime[i]) {
