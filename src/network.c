@@ -13,6 +13,8 @@
 #define READ_STOP 0
 #define READ_CONTINUE 1
 #define FILE_ERR -1
+#define ERR -1
+#define SUCCESS 1
 
 #define MAX_LINE_LENGTH 4096
 
@@ -187,20 +189,48 @@ static int fileread(netfile_t* netfile, char line[]) {
 }
 
 
+static int write_data(const char filename[], data_t data) {
+  char line[MAX_LINE_LENGTH];
+  if (data2line(data, line) == BN_FAILURE) goto err;
+  if (filewrite(filename, line) == FILE_ERR) goto err;
+
+  return SUCCESS;
+
+  err:
+  return ERR;
+}
+
+
+static int read_data(netfile_t* netfile, data_t* data) {
+  char line[MAX_LINE_LENGTH];
+  switch (fileread(netfile, line)) {
+    case FILE_ERR:
+      goto err;
+
+    case READ_STOP:
+      return RECEIVE_STOP;
+
+    case RECEIVE_CONTINUE:
+      break;
+  }
+
+  if (line2data(line, data) == BN_FAILURE) goto err;
+
+  return RECEIVE_CONTINUE;
+
+  err:
+  return ERR;
+}
+
+
 int initialize(size_t* index, size_t n, bool reset_index, bool qual[n]) {
   if (reset_index) {
     pid_t pid = getpid();
-    {
-      char line[MAX_LINE_LENGTH];
-      data2line((data_t) { SYNC, pid, 0, NULL }, line);
-      filewrite(broadcast_file.name, line);
-    }
+    if (write_data(broadcast_file.name, (data_t) { SYNC, pid, 0, NULL }) == ERR) goto err;
 
     for (size_t i = 0; i < n; i++) {
-      char line[MAX_LINE_LENGTH];
-      while (fileread(&broadcast_file, line) == READ_STOP);
       data_t data;
-      line2data(line, &data);
+      while (read_data(&broadcast_file, &data) == RECEIVE_STOP);
       if (data.type != SYNC) goto err;
       pid_t other_pid = data.x;
       if (other_pid == pid)
@@ -227,18 +257,12 @@ int initialize(size_t* index, size_t n, bool reset_index, bool qual[n]) {
 
 
 int resynchronize(size_t n, bool qual[n]) {
-  {
-    char line[MAX_LINE_LENGTH];
-    data2line((data_t) { SYNC, src, 0, NULL }, line);
-    filewrite(broadcast_file.name, line);
-  }
+  if (write_data(broadcast_file.name, (data_t) { SYNC, src, 0, NULL }) == ERR) goto err;
 
   for (size_t i = 0; i < n; i++) {
     if (!qual[i]) continue;
-    char line[MAX_LINE_LENGTH];
-    while (fileread(&broadcast_file, line) == READ_STOP);
     data_t data;
-    line2data(line, &data);
+    while (read_data(&broadcast_file, &data) == RECEIVE_STOP);
     if (data.type != SYNC) goto err;
     if (!qual[data.x]) goto err;
   }
@@ -251,9 +275,7 @@ int resynchronize(size_t n, bool qual[n]) {
 
 
 int send_pub(data_t data) {
-  char line[MAX_LINE_LENGTH];
-  if (data2line(data, line) == BN_FAILURE) goto err;
-  filewrite(broadcast_file.name, line);
+  if (write_data(broadcast_file.name, data) == ERR) goto err;
 
   return SEND_OK;
 
@@ -263,14 +285,11 @@ int send_pub(data_t data) {
 
 
 int send_priv(data_t data, size_t dest) {
-  char line[MAX_LINE_LENGTH];
-  if (data2line(data, line) == BN_FAILURE) goto err;
-
   size_t len = strlen(NETDATA_FOLDER"/") + 3 + strlen(".txt") + 1;
   {
   char filename[len];
   snprintf(filename, len, NETDATA_FOLDER"/%03ld.txt", dest);
-  filewrite(filename, line);
+  if (write_data(filename, data) == ERR) goto err;
   }
 
   return SEND_OK;
@@ -281,28 +300,10 @@ int send_priv(data_t data, size_t dest) {
 
 
 int receive_pub(data_t* data) {
-  char line[MAX_LINE_LENGTH];
-  if (fileread(&broadcast_file, line) == READ_STOP)
-    return RECEIVE_STOP;
-
-  if (line2data(line, data) == BN_FAILURE) goto err;
-
-  return RECEIVE_CONTINUE;
-
-  err:
-  return RECEIVE_ERR;
+  return read_data(&broadcast_file, data);
 }
 
 
 int receive_priv(data_t* data) {
-  char line[MAX_LINE_LENGTH];
-  if (fileread(&private_file, line) == READ_STOP)
-    return RECEIVE_STOP;
-
-  if (line2data(line, data) == BN_FAILURE) goto err;
-
-  return RECEIVE_CONTINUE;
-
-  err:
-  return RECEIVE_ERR;
+  return read_data(&private_file, data);
 }
