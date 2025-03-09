@@ -311,11 +311,19 @@ void group_free(group_t group) {
 
 
 int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, private_key_t* pk) {
-  if (!qual[index]) goto err;
-
-  {
   BIGNUM* A_i[t+1];
   BIGNUM* s_i[n];
+  BIGNUM* A[n][t+1];
+  BIGNUM* s_j[n];
+  bool complaints_j[n];
+  bool complaints[n][n];
+  BIGNUM* reveals_i[n];
+  BIGNUM* reveals[n][n];
+  bool qual_prime[n];
+  BIGNUM* pub_val[t+1];
+
+  if (!qual[index]) goto err;
+
   for (size_t k = 0; k <= t; k++) {
     A_i[k] = BN_new();
     if (A_i[k] == NULL) goto err;
@@ -350,8 +358,6 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   /* Ensure everyone has finished broadcasting. */
   sleep(1);
 
-  BIGNUM* A[n][t+1];
-  BIGNUM* s_j[n];
   for (size_t i = 0; i < n; i++) {
     if (!qual[i]) continue;
     for (size_t k = 0; k <= t; k++) {
@@ -385,8 +391,6 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   sleep(1);
   /* Round 1 end */
 
-  bool complaints_j[n];
-
   if (computation2(group, t, n, qual, A, s_j, index, complaints_j) != BN_SUCCESS) goto err;
 
   /* Round 2 start */
@@ -398,7 +402,6 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   /* Ensure everyone has finished broadcasting. */
   sleep(1);
 
-  bool complaints[n][n];
   for (size_t i = 0; i < n; i++)
     for (size_t j = 0; j < n; j++)
       complaints[i][j] = false;
@@ -421,7 +424,6 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   sleep(1);
   /* Round 2 end */
 
-  BIGNUM* reveals_i[n];
   for (size_t j = 0; j < n; j++)
     reveals_i[j] = NULL;
 
@@ -437,7 +439,6 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   /* Ensure everyone has finished broadcasting. */
   sleep(1);
 
-  BIGNUM* reveals[n][n];
   for (size_t i = 0; i < n; i++)
     for (size_t j = 0; j < n; j++)
       reveals[i][j] = NULL;
@@ -458,8 +459,6 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   /* Round 3 end */
 
   /* Final computations */
-  bool qual_prime[n];
-  BIGNUM* pub_val[t+1];
   BIGNUM* share;
 
   share = BN_new();
@@ -519,8 +518,6 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   for (size_t i = 0; i < n; i++)
     if (qual_prime[i])
       pk->s_j[i] = complaints[i][index] ? reveals[i][index] : s_j[i];
-
-  }
 
   return BN_SUCCESS;
 
