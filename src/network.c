@@ -89,15 +89,13 @@ static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
 
 static int line2data(char line[MAX_LINE_LENGTH], data_t* data) {
   /* Read type */
-  char typename[10];
-  sscanf(line, "%10s", typename);
-  switch (typename[0]) {
+  switch (line[0]) {
     case 'V':
       data->type = VERIF;
       break;
 
     case 'S':
-      switch (typename[1]) {
+      switch (line[1]) {
         case 'Y':
           data->type = SYNC;
           break;
