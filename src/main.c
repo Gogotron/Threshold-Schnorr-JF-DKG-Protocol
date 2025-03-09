@@ -333,16 +333,16 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   if (round1(group, t, n, qual, A_i, s_i, z_i) != BN_SUCCESS) goto err;
 
   for (size_t k = 0; k <= t; k++) {
-    if (send_pub((data_t) { VERIF, index, k, A_i[k] }) == SEND_ERR) goto err;
+    if (send_pub((data_t) { VERIF, index, k, A_i[k] }) == SEND_ERROR) goto err;
   }
   for (size_t j = 0; j < n; j++) {
     if (qual[j]) {
       if (rand() % HONESTY_FACTOR != 0) {
         /* Honest */
-        if (send_priv((data_t) { SHARE, index, j, s_i[j] }, j) == SEND_ERR) goto err;
+        if (send_priv((data_t) { SHARE, index, j, s_i[j] }, j) == SEND_ERROR) goto err;
       } else {
         /* Dishonest. */
-        if (send_priv((data_t) { SHARE, index, j, s_i[(j+1)%n] }, j) == SEND_ERR) goto err;
+        if (send_priv((data_t) { SHARE, index, j, s_i[(j+1)%n] }, j) == SEND_ERROR) goto err;
       }
     }
   }
@@ -356,7 +356,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
     if (!qual[i]) continue;
     for (size_t k = 0; k <= t; k++) {
       data_t data;
-      while (receive_pub(&data) == RECEIVE_STOP);  /* check error values */
+      while (receive_pub(&data) == RECEIVE_END);  /* check error values */
       switch (data.type) {
         case VERIF:
           A[data.x][data.y] = data.n;
@@ -369,7 +369,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
     }
 
     data_t data;
-    while (receive_priv(&data) == RECEIVE_STOP);
+    while (receive_priv(&data) == RECEIVE_END);
     switch (data.type) {
       case SHARE:
         s_j[data.x] = data.n;
@@ -403,7 +403,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
       complaints[i][j] = false;
   {
     data_t data;
-    while (receive_pub(&data) == RECEIVE_CONTINUE) { /* check error val */
+    while (receive_pub(&data) == RECEIVE_SUCCESS) { /* check error val */
       switch (data.type) {
         case COMPLAINT:
           complaints[data.x][data.y] = true;
@@ -441,7 +441,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
       reveals[i][j] = NULL;
   {
     data_t data;
-    while (receive_pub(&data) != RECEIVE_STOP) { /* check error val */
+    while (receive_pub(&data) != RECEIVE_END) { /* check error val */
       switch (data.type) {
         case REVEAL:
           reveals[data.x][data.y] = data.n;

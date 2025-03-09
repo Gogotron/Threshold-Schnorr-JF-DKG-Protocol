@@ -5,12 +5,12 @@
 
 #include <openssl/bn.h>
 
-#define SEND_OK 0
-#define SEND_ERR -1
+#define SEND_ERROR -1
+#define SEND_SUCCESS 0
 
-#define RECEIVE_STOP 0
-#define RECEIVE_CONTINUE 1
-#define RECEIVE_ERR -1
+#define RECEIVE_ERROR -1
+#define RECEIVE_END 0
+#define RECEIVE_SUCCESS 1
 
 typedef enum {
   SYNC,
