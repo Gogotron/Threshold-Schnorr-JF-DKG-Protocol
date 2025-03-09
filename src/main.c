@@ -182,15 +182,19 @@ int computation3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n])
       /* Reveal s_ij */
       if (rand() % HONESTY_FACTOR != 0) {
         /* Honest */
-        reveals[j] = s[j];
+        reveals[j] = BN_dup(s[j]);
       } else {
         /* Dishonest */
-        reveals[j] = s[(j+1)%n];
+        reveals[j] = BN_dup(s[(j+1)%n]);
       }
+      if (reveals[j] == NULL) goto err;
     }
   }
 
   return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
 }
 
 
@@ -535,9 +539,62 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
       if (pk->s_j[i] == NULL) goto err;
     }
 
+  for (size_t k = 0; k <= t; k++)
+    BN_free(A_i[k]);
+  for (size_t j = 0; j < n; j++)
+    if (qual[j])
+      BN_free(s_i[j]);
+  BN_free(z_i);
+  for (size_t i = 0; i < n; i++)
+    if (qual[i])
+      for (size_t k = 0; k <= t; k++)
+        BN_free(A[i][k]);
+  for (size_t i = 0; i < n; i++)
+    if (qual[i])
+      BN_free(s_j[i]);
+  for (size_t j = 0; j < n; j++)
+    BN_free(reveals_i[j]);
+  for (size_t i = 0; i < n; i++)
+    for (size_t j = 0; j < n; j++)
+      BN_free(reveals[i][j]);
+  for (size_t k = 0; k <= t; k++)
+    BN_free(pub_val[k]);
+
   return BN_SUCCESS;
 
   err:
+  for (size_t k = 0; k <= t; k++)
+    BN_free(A_i[k]);
+  for (size_t j = 0; j < n; j++)
+    if (qual[j])
+      BN_free(s_i[j]);
+  BN_free(z_i);
+  for (size_t i = 0; i < n; i++)
+    if (qual[i])
+      for (size_t k = 0; k <= t; k++)
+        BN_free(A[i][k]);
+  for (size_t i = 0; i < n; i++)
+    if (qual[i])
+      BN_free(s_j[i]);
+  for (size_t j = 0; j < n; j++)
+    BN_free(reveals_i[j]);
+  for (size_t i = 0; i < n; i++)
+    for (size_t j = 0; j < n; j++)
+      BN_free(reveals[i][j]);
+  for (size_t k = 0; k <= t; k++)
+    BN_free(pub_val[k]);
+
+  if (pk->y_shares != NULL) {
+    for (size_t i = 0; i < n; i++)
+      BN_free(pk->y_shares[i]);
+    free(pk->y_shares);
+  }
+  if (pk->s_j != NULL) {
+    for (size_t i = 0; i < n; i++)
+      BN_free(pk->s_j[i]);
+    free(pk->s_j);
+  }
+
   return BN_FAILURE;
 }
 
