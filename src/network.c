@@ -37,7 +37,7 @@ static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
     case SYNC:
       printf("%ld connects\n", data.x);
       /* check return value */
-      snprintf(line, MAX_LINE_LENGTH, "SYNC %ld\n", data.x);
+      if (snprintf(line, MAX_LINE_LENGTH, "SYNC %ld\n", data.x) >= MAX_LINE_LENGTH) goto err;
       break;
 
     case VERIF:
@@ -46,7 +46,7 @@ static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
         if (digits == NULL) goto err;
         printf("P_%ld broadcasts: A_{%ld,%ld}=%s\n", data.x, data.x, data.y, digits);
         /* check return value */
-        snprintf(line, MAX_LINE_LENGTH, "VERIF %ld %ld %s\n", data.x, data.y, digits);
+        if (snprintf(line, MAX_LINE_LENGTH, "VERIF %ld %ld %s\n", data.x, data.y, digits) >= MAX_LINE_LENGTH) goto err;
         free(digits);
       }
       break;
@@ -57,7 +57,7 @@ static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
         if (digits == NULL) goto err;
         printf("P_%ld sends to P_%ld: s_{%ld,%ld}=%s\n", data.x, data.y, data.x, data.y, digits);
         /* check return value */
-        snprintf(line, MAX_LINE_LENGTH, "SHARE %ld %ld %s\n", data.x, data.y, digits);
+        if (snprintf(line, MAX_LINE_LENGTH, "SHARE %ld %ld %s\n", data.x, data.y, digits) >= MAX_LINE_LENGTH) goto err;
         free(digits);
       }
       break;
@@ -65,7 +65,7 @@ static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
     case COMPLAINT:
       printf("P_%ld complains against P_%ld\n", data.y, data.x);
       /* check return value */
-      snprintf(line, MAX_LINE_LENGTH, "COMPLAINT %ld %ld\n", data.x, data.y);
+      if (snprintf(line, MAX_LINE_LENGTH, "COMPLAINT %ld %ld\n", data.x, data.y) >= MAX_LINE_LENGTH) goto err;
       break;
 
     case REVEAL:
@@ -74,7 +74,7 @@ static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
         if (digits == NULL) goto err;
         printf("P_%ld reveals: s_{%ld,%ld}=%s\n", data.x, data.x, data.y, digits);
         /* check return value */
-        snprintf(line, MAX_LINE_LENGTH, "REVEAL %ld %ld %s\n", data.x, data.y, digits);
+        if (snprintf(line, MAX_LINE_LENGTH, "REVEAL %ld %ld %s\n", data.x, data.y, digits) >= MAX_LINE_LENGTH) goto err;
         free(digits);
       }
       break;
@@ -88,6 +88,8 @@ static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
 
 
 static int line2data(char line[MAX_LINE_LENGTH], data_t* data) {
+  /* This function mostly assumes that the line to parse is a valid line.
+   * Therefore, the full typename and the sscanf return values are not checked. */
   /* Read type */
   switch (line[0]) {
     case 'V':
@@ -153,13 +155,15 @@ static int filewrite(const char filename[], char line[]) {
   FILE* fp = fopen(filename, "a");
   if (fp == NULL) goto err;
 
-  fprintf(fp, line);
+  if (fprintf(fp, line) < 0) goto err;
 
-  fclose(fp);
+  if (fclose(fp) == EOF) goto err;
 
   return 1;
 
   err:
+  if (fp != NULL)
+    fclose(fp);
   return FILE_ERR;
 }
 
@@ -173,16 +177,17 @@ static int fileread(netfile_t* netfile, char line[]) {
 
   char* ret = fgets(line, MAX_LINE_LENGTH, fp);
 
-  int pos = ftell(fp);
+  long int pos = ftell(fp);
   if (pos == -1) goto err;
   netfile->position = pos;
 
-  fclose(fp);
+  if (fclose(fp) == EOF) goto err;
 
   return ret == NULL ? READ_STOP : READ_CONTINUE;
 
   err:
-  fclose(fp);
+  if (fp != NULL)
+    fclose(fp);
   return FILE_ERR;
 }
 
