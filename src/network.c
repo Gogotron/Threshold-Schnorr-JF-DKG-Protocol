@@ -227,13 +227,17 @@ static int read_data(netfile_t* netfile, data_t* data) {
 
 
 int initialize(size_t* index, size_t n, bool reset_index, bool qual[n]) {
+  char* filename = NULL;
+
   if (reset_index) {
     pid_t pid = getpid();
     if (write_data(broadcast_file.name, (data_t) { SYNC, pid, 0, NULL }) == ERR) goto err;
 
     for (size_t i = 0; i < n; i++) {
       data_t data;
-      while (read_data(&broadcast_file, &data) == RECEIVE_STOP);
+      int ret;
+      while ((ret = read_data(&broadcast_file, &data)) == RECEIVE_STOP);
+      if (ret == RECEIVE_ERR) goto err;
       if (data.type != SYNC) goto err;
       pid_t other_pid = data.x;
       if (other_pid == pid)
@@ -247,14 +251,15 @@ int initialize(size_t* index, size_t n, bool reset_index, bool qual[n]) {
   }
 
   size_t len = strlen(NETDATA_FOLDER"/") + 3 + strlen(".txt") + 1;
-  char* filename = malloc(sizeof(char) * len);
+  filename = malloc(sizeof(char) * len);
   if (filename == NULL) goto err;
-  snprintf(filename, len, NETDATA_FOLDER"/%03ld.txt", src);
+  if ((size_t) snprintf(filename, len, NETDATA_FOLDER"/%03ld.txt", src) >= len) goto err;
   private_file = (netfile_t) { 0, filename };
 
   return 1;
 
   err:
+  free(filename);
   return 0;
 }
 
@@ -265,7 +270,9 @@ int resynchronize(size_t n, bool qual[n]) {
   for (size_t i = 0; i < n; i++) {
     if (!qual[i]) continue;
     data_t data;
-    while (read_data(&broadcast_file, &data) == RECEIVE_STOP);
+    int ret;
+    while ((ret = read_data(&broadcast_file, &data)) == RECEIVE_STOP);
+    if (ret == RECEIVE_ERR) goto err;
     if (data.type != SYNC) goto err;
     if (!qual[data.x]) goto err;
   }
@@ -291,7 +298,7 @@ int send_priv(data_t data, size_t dest) {
   size_t len = strlen(NETDATA_FOLDER"/") + 3 + strlen(".txt") + 1;
   {
   char filename[len];
-  snprintf(filename, len, NETDATA_FOLDER"/%03ld.txt", dest);
+  if ((size_t) snprintf(filename, len, NETDATA_FOLDER"/%03ld.txt", dest) >= len) goto err;
   if (write_data(filename, data) == ERR) goto err;
   }
 
