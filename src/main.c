@@ -509,15 +509,19 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
     pk->qual[i] = qual_prime[i];
   pk->y_shares = malloc(sizeof(BIGNUM*) * n);
   for (size_t i = 0; i < n; i++)
-    if (qual_prime[i])
-      pk->y_shares[i] = A[i][0];
+    if (qual_prime[i]) {
+      pk->y_shares[i] = BN_dup(A[i][0]);
+      if (pk->y_shares[i] == NULL) goto err;
+    }
   pk->index = index;
   pk->z_i = z_i;
   pk->s_j = malloc(sizeof(BIGNUM*) * n);
   if (pk->s_j == NULL) goto err;
   for (size_t i = 0; i < n; i++)
-    if (qual_prime[i])
-      pk->s_j[i] = complaints[i][index] ? reveals[i][index] : s_j[i];
+    if (qual_prime[i]) {
+      pk->s_j[i] = BN_dup(complaints[i][index] ? reveals[i][index] : s_j[i]);
+      if (pk->s_j[i] == NULL) goto err;
+    }
 
   return BN_SUCCESS;
 
