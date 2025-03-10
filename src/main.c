@@ -186,6 +186,19 @@ int key_load(private_key_t* pk, char* filename) {
 }
 
 
+int schnorr(private_key_t pk, BIGNUM* m) {
+  resynchronize(pk.n, pk.qual);
+
+  private_key_t pk_prime;
+  if (jf_dkg(pk.group, pk.t, pk.n, pk.qual, pk.index, &pk_prime) == BN_FAILURE) goto err;
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
+}
+
+
 int main() {
   srand(time(NULL) ^ getpid());
 
@@ -226,10 +239,12 @@ int main() {
 
   sleep(1);
 
+  BIGNUM* m = BN_new();
+  if (m == NULL) return EXIT_FAILURE;
+  if (BN_rand_range(m, group.q) != BN_SUCCESS) return EXIT_FAILURE;
+
   if (pk.qual[index]) {
-    private_key_t pk_prime;
-    resynchronize(n, pk.qual);
-    if (jf_dkg(group, t, n, pk.qual, index, &pk_prime) == BN_FAILURE) return EXIT_FAILURE;
+    schnorr(pk, m);
   }
 
   return EXIT_SUCCESS;
