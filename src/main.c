@@ -82,6 +82,110 @@ void group_free(group_t group) {
 }
 
 
+int key_save(private_key_t pk, char* filename) {
+  FILE* fp = fopen(filename, "w");
+  if (fp == NULL) goto err;
+
+  BN_print_fp(fp, pk.group.p);
+  fprintf(fp, "\n");
+  BN_print_fp(fp, pk.group.q);
+  fprintf(fp, "\n");
+  BN_print_fp(fp, pk.group.g);
+  fprintf(fp, "\n");
+  fprintf(fp, "%ld\n", pk.n);
+  fprintf(fp, "%ld\n", pk.t);
+  BN_print_fp(fp, pk.y);
+  fprintf(fp, "\n");
+  for (size_t i = 0; i < pk.n; i++)
+    fprintf(fp, "%d ", pk.qual[i]);
+  fprintf(fp, "\n");
+  for (size_t i = 0; i < pk.n; i++)
+    if (pk.qual[i]) {
+      BN_print_fp(fp, pk.y_shares[i]);
+      fprintf(fp, "\n");
+    }
+  fprintf(fp, "%ld\n", pk.index);
+  BN_print_fp(fp, pk.z_i);
+  fprintf(fp, "\n");
+  for (size_t i = 0; i < pk.n; i++)
+    if (pk.qual[i]) {
+      BN_print_fp(fp, pk.s_j[i]);
+      fprintf(fp, "\n");
+    }
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
+}
+
+
+int key_load(private_key_t* pk, char* filename) {
+  FILE* fp = fopen(filename, "r");
+  if (fp == NULL) goto err;
+
+  char line[4096];
+
+  pk->group.p = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&pk->group.p, line);
+
+  pk->group.q = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&pk->group.q, line);
+
+  pk->group.g = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&pk->group.g, line);
+
+  fscanf(fp, "%ld\n", &pk->n);
+
+  fscanf(fp, "%ld\n", &pk->t);
+
+  pk->y = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&pk->y, line);
+
+  pk->qual = malloc(sizeof(bool) * pk->n);
+  for (size_t i = 0; i < pk->n; i++) {
+    int b_int;
+    fscanf(fp, "%d ", &b_int);
+    pk->qual[i] = b_int;
+  }
+
+  pk->y_shares = malloc(sizeof(BIGNUM*) * pk->n);
+  for (size_t i = 0; i < pk->n; i++)
+    if (pk->qual[i]) {
+      pk->y_shares[i] = BN_new();
+      fgets(line, 4096, fp);
+      BN_hex2bn(&pk->y_shares[i], line);
+    }
+
+  fscanf(fp, "%ld\n", &pk->index);
+
+  pk->z_i = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&pk->z_i, line);
+
+  pk->s_j = malloc(sizeof(BIGNUM*) * pk->n);
+  for (size_t i = 0; i < pk->n; i++)
+    if (pk->qual[i]) {
+      pk->s_j[i] = BN_new();
+      fgets(line, 4096, fp);
+      BN_hex2bn(&pk->s_j[i], line);
+    }
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
+}
+
+
 int main() {
   srand(time(NULL) ^ getpid());
 
@@ -114,6 +218,11 @@ int main() {
 
   private_key_t pk;
   if (jf_dkg(group, t, n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
+
+  char filename[100];
+  snprintf(filename, 100, "priv-key_%ld", index);
+  key_save(pk, filename);
+  key_load(&pk, filename);
 
   sleep(1);
 
