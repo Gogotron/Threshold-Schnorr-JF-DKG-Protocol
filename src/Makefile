@@ -5,16 +5,19 @@ LDFLAGS = -lcrypto
 
 all: main
 
-main: main.o network.o poly.o
+main: main.o dkg.o network.o poly.o
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
 
-main.o: main.c $(INCDIR)/network.h $(INCDIR)/poly.h
+main.o: main.c $(INCDIR)/dkg.h $(INCDIR)/network.h $(INCDIR)/poly.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-network.o: network.c
+network.o: network.c $(INCDIR)/network.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-poly.o: poly.c
+dkg.o: dkg.c $(INCDIR)/dkg.h $(INCDIR)/network.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+poly.o: poly.c $(INCDIR)/poly.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
 clean:
