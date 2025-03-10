@@ -164,7 +164,11 @@ static int computation3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reve
         reveals[j] = BN_dup(s[j]);
       } else {
         /* Dishonest */
-        reveals[j] = BN_dup(s[(j+1)%n]);
+        for (size_t i = 1; i <= n; i++)
+          if (s[(j+i)%n] != NULL) {
+            reveals[j] = BN_dup(s[(j+i)%n]);
+            break;
+          }
       }
       if (reveals[j] == NULL) goto err;
     }
@@ -254,9 +258,11 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
 
   for (size_t k = 0; k <= t; k++)
     A_i[k] = BN_new();
-  for (size_t j = 0; j < n; j++)
+  for (size_t j = 0; j < n; j++) {
+    s_i[j] = NULL;
     if (qual[j])
       s_i[j] = BN_new();
+  }
   BIGNUM* z_i = BN_new();
   for (size_t i = 0; i < n; i++)
     if (qual[i])
@@ -302,7 +308,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
         if (send_priv((data_t) { SHARE, index, j, s_i[j] }, j) == SEND_ERROR) goto err;
       } else {
         /* Dishonest. */
-        if (send_priv((data_t) { SHARE, index, j, s_i[(j+1)%n] }, j) == SEND_ERROR) goto err;
+        if (send_priv((data_t) { SHARE, index, j, group.g }, j) == SEND_ERROR) goto err;
       }
     }
   }
