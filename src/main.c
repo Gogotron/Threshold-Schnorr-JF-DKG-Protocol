@@ -2,8 +2,11 @@
 #include <stdio.h>
 #include <unistd.h>
 
-#include <openssl/bn.h>
 #include <endian.h>
+#include <openssl/bn.h>
+#include <openssl/crypto.h>
+#include <openssl/evp.h>
+#include <string.h>
 
 #include "dkg.h"
 #include "network.h"
@@ -186,11 +189,46 @@ int key_load(private_key_t* pk, char* filename) {
 }
 
 
-int schnorr(private_key_t pk, BIGNUM* m) {
+int hash(const unsigned char* m, size_t message_len, BIGNUM* r, BIGNUM** ret) {
+  EVP_MD_CTX* mdctx = NULL;
+  unsigned char* digest = NULL;
+
+  mdctx = EVP_MD_CTX_new();
+  if (mdctx == NULL) goto err;
+
+  if (EVP_DigestInit_ex(mdctx, EVP_sha512(), NULL) != BN_SUCCESS) goto err;
+
+  if (EVP_DigestUpdate(mdctx, m, message_len) != BN_SUCCESS) goto err;
+
+  digest = (unsigned char *) OPENSSL_malloc(EVP_MD_size(EVP_sha512()));
+  if (digest == NULL) goto err;
+
+  unsigned int digest_len;
+  if (EVP_DigestFinal_ex(mdctx, digest, &digest_len) != BN_SUCCESS) goto err;
+
+  if (BN_bin2bn(digest, digest_len, *ret) == NULL) goto err;
+
+  EVP_MD_CTX_free(mdctx);
+  OPENSSL_free(digest);
+
+  return BN_SUCCESS;
+
+  err:
+  EVP_MD_CTX_free(mdctx);
+  OPENSSL_free(digest);
+
+  return BN_FAILURE;
+}
+
+
+int schnorr(private_key_t pk, const unsigned char* message, size_t message_len) {
   resynchronize(pk.n, pk.qual);
 
-  private_key_t pk_prime;
+  private_key_t pk_prime; /* r_i, u_i, r */
   if (jf_dkg(pk.group, pk.t, pk.n, pk.qual, pk.index, &pk_prime) == BN_FAILURE) goto err;
+
+  BIGNUM* c = BN_new();
+  if (hash(message, message_len, pk.y, &c) != BN_SUCCESS) goto err;
 
   return BN_SUCCESS;
 
@@ -239,12 +277,13 @@ int main() {
 
   sleep(1);
 
-  BIGNUM* m = BN_new();
-  if (m == NULL) return EXIT_FAILURE;
-  if (BN_rand_range(m, group.q) != BN_SUCCESS) return EXIT_FAILURE;
+  //BIGNUM* m = BN_new();
+  //if (m == NULL) return EXIT_FAILURE;
+  //if (BN_rand_range(m, group.q) != BN_SUCCESS) return EXIT_FAILURE;
+  unsigned char message[15] = "hello world!";
 
   if (pk.qual[index]) {
-    schnorr(pk, m);
+    if (schnorr(pk, message, 15) != BN_SUCCESS) return EXIT_FAILURE;
   }
 
   return EXIT_SUCCESS;
