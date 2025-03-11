@@ -2,7 +2,6 @@
 #include <stdio.h>
 #include <unistd.h>
 
-#include <endian.h>
 #include <openssl/bn.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -15,18 +14,6 @@
 
 #define BN_SUCCESS 1
 #define BN_FAILURE 0
-
-
-/* Depending on whether we're in big endian or little endian, we use the corresponding (le)bin2bn function. */
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-static int size2bn (BIGNUM* res, size_t n) {
-  return BN_lebin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? BN_SUCCESS : BN_FAILURE;
-}
-#else
-static int size2bn (BIGNUM* res, size_t n) {
-  return BN_bin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? BN_SUCCESS : BN_FAILURE;
-}
-#endif
 
 
 group_t group_new() {
@@ -222,16 +209,77 @@ int hash(const unsigned char* message, size_t message_len, BIGNUM* num, BIGNUM**
 }
 
 
+
+int verify_equality(group_t group, BIGNUM* s_i, BIGNUM* y_i, BIGNUM* r_i, BIGNUM* c, bool* equal) {
+  BN_CTX* ctx = BN_CTX_new();
+  BIGNUM* LHS = BN_new();
+  BIGNUM* RHS = BN_new();
+
+  *equal = BN_cmp(LHS, RHS) == 0;
+
+  if (BN_mod_exp(LHS, group.g, s_i, group.p, ctx) != BN_SUCCESS) goto err;
+  if (BN_mod_exp(RHS, y_i, c, group.p, ctx) != BN_SUCCESS) goto err;
+  if (BN_mod_mul(RHS, RHS, r_i, group.p, ctx) != BN_SUCCESS) goto err;
+
+  BN_CTX_free(ctx);
+  BN_free(LHS);
+  BN_free(RHS);
+
+  return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+  BN_free(LHS);
+  BN_free(RHS);
+
+  return BN_FAILURE;
+}
+
+
 int schnorr(private_key_t pk, const unsigned char* message, size_t message_len) {
   resynchronize(pk.n, pk.qual);
 
   private_key_t pk_prime; /* r_i, u_i, r */
   if (jf_dkg(pk.group, pk.t, pk.n, pk.qual, pk.index, &pk_prime) == BN_FAILURE) goto err;
+  if (!pk_prime.qual[pk.index]) return BN_SUCCESS;
+
+  sleep(1);
 
   BIGNUM* c = BN_new();
   if (hash(message, message_len, pk.y, &c) != BN_SUCCESS) goto err;
-  BN_print_fp(stdout, c);
-  printf("\n");
+
+
+  BN_CTX* ctx = BN_CTX_new();
+
+  BIGNUM* s_i = BN_new();
+  BN_mod_mul(s_i, c, pk.z_i, pk.group.q, ctx);
+  BN_mod_add(s_i, pk_prime.z_i, s_i, pk.group.q, ctx);
+
+  if (send_pub((data_t) { SHARE, pk.index, 0, s_i }) != SEND_SUCCESS) goto err;
+
+  /* Ensure everyone has finished broadcasting. */
+  sleep(1);
+
+  {
+  BIGNUM* s[pk.n];
+  for (size_t i = 0; i < pk.n; i++) {
+    if (!pk_prime.qual[i]) continue;
+    data_t data;
+    while (receive_pub(&data) == RECEIVE_END);  /* check error values */
+    if (data.type != SHARE) goto err;
+    s[data.x] = data.n;
+  }
+
+  bool qual[pk.n];
+  for (size_t i = 0; i < pk.n; i++)
+    qual[i] = false;
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk_prime.qual[i]) continue;
+    bool equal;
+    if (verify_equality(pk.group, s[i], pk.y_shares[i], pk_prime.y_shares[i], c, &equal) != BN_SUCCESS) goto err;
+    qual[i] = equal;
+  }
+  }
 
   return BN_SUCCESS;
 
