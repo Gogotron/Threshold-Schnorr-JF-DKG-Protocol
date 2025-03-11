@@ -189,20 +189,21 @@ int key_load(private_key_t* pk, char* filename) {
 }
 
 
-int hash(const unsigned char* m, size_t message_len, BIGNUM* r, BIGNUM** ret) {
+int hash(const unsigned char* message, size_t message_len, BIGNUM* num, BIGNUM** ret) {
   EVP_MD_CTX* mdctx = NULL;
   unsigned char* digest = NULL;
+  unsigned char num_bits[BN_num_bytes(num)];
 
   mdctx = EVP_MD_CTX_new();
   if (mdctx == NULL) goto err;
-
   if (EVP_DigestInit_ex(mdctx, EVP_sha512(), NULL) != BN_SUCCESS) goto err;
 
-  if (EVP_DigestUpdate(mdctx, m, message_len) != BN_SUCCESS) goto err;
+  size_t num_bits_len = BN_bn2bin(num, num_bits);
+  if (EVP_DigestUpdate(mdctx, num_bits, num_bits_len) != BN_SUCCESS) goto err;
+  if (EVP_DigestUpdate(mdctx, message, message_len) != BN_SUCCESS) goto err;
 
   digest = (unsigned char *) OPENSSL_malloc(EVP_MD_size(EVP_sha512()));
   if (digest == NULL) goto err;
-
   unsigned int digest_len;
   if (EVP_DigestFinal_ex(mdctx, digest, &digest_len) != BN_SUCCESS) goto err;
 
@@ -229,6 +230,8 @@ int schnorr(private_key_t pk, const unsigned char* message, size_t message_len) 
 
   BIGNUM* c = BN_new();
   if (hash(message, message_len, pk.y, &c) != BN_SUCCESS) goto err;
+  BN_print_fp(stdout, c);
+  printf("\n");
 
   return BN_SUCCESS;
 
