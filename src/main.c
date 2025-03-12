@@ -16,6 +16,13 @@
 #define BN_FAILURE 0
 
 
+BIGNUM* randnum(BIGNUM* p) {
+  BIGNUM* r = BN_new();
+  BN_rand_range(r, p);
+  return r;
+}
+
+
 group_t group_new() {
   group_t group;
   group.p = BN_new();
@@ -237,6 +244,12 @@ int verify_equality(group_t group, BIGNUM* s_i, BIGNUM* y_i, BIGNUM* r_i, BIGNUM
 
 
 int schnorr(private_key_t pk, const unsigned char* message, size_t message_len) {
+  BIGNUM* s[pk.n];
+  bool qual[pk.n];
+
+  BIGNUM* z_s[pk.n][pk.n];
+  BIGNUM* u_s[pk.n][pk.n];
+
   resynchronize(pk.n, pk.qual);
 
   private_key_t pk_prime; /* r_i, u_i, r */
@@ -260,8 +273,6 @@ int schnorr(private_key_t pk, const unsigned char* message, size_t message_len) 
   /* Ensure everyone has finished broadcasting. */
   sleep(1);
 
-  {
-  BIGNUM* s[pk.n];
   for (size_t i = 0; i < pk.n; i++) {
     if (!pk_prime.qual[i]) continue;
     data_t data;
@@ -270,7 +281,9 @@ int schnorr(private_key_t pk, const unsigned char* message, size_t message_len) 
     s[data.x] = data.n;
   }
 
-  bool qual[pk.n];
+  /* Ensure everyone has finished reading. */
+  sleep(1);
+
   for (size_t i = 0; i < pk.n; i++)
     qual[i] = false;
   for (size_t i = 0 ; i < pk.n; i++) {
@@ -279,7 +292,43 @@ int schnorr(private_key_t pk, const unsigned char* message, size_t message_len) 
     if (verify_equality(pk.group, s[i], pk.y_shares[i], pk_prime.y_shares[i], c, &equal) != BN_SUCCESS) goto err;
     qual[i] = equal;
   }
+
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk.qual[i]) continue;
+    if (pk_prime.qual[i]) continue;
+    /* QUAL \ QUAL' */
+    send_pub((data_t) { REVEAL, i, pk.index, pk.y_shares[i] });
   }
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk_prime.qual[i]) continue;
+    if (qual[i]) continue;
+    /* QUAL' \ QUAL'' */
+    send_pub((data_t) { REVEAL, i, pk.index, pk.y_shares[i] });
+    send_pub((data_t) { REVEAL, i, pk.index, pk_prime.y_shares[i] });
+  }
+
+  /* Ensure everyone has finished broadcasting. */
+  sleep(1);
+
+  for (size_t i = 0 ; i < pk.n; i++)
+    for (size_t j = 0 ; j < pk.n; j++) {
+      z_s[i][j] = NULL;
+      u_s[i][j] = NULL;
+    }
+
+  data_t data;
+  while (receive_pub(&data) == RECEIVE_END) {
+    /* check error values */
+    if (data.type != REVEAL) goto err;
+
+    if (z_s[data.x][data.y] == NULL)
+      z_s[data.x][data.y] = data.n;
+    else
+      u_s[data.x][data.y] = data.n;
+  }
+
+  /* Ensure everyone has finished reading. */
+  sleep(1);
 
   return BN_SUCCESS;
 
