@@ -1,8 +1,23 @@
 #include "poly.h"
 
+#include <endian.h>
+
 
 #define BN_SUCCESS 1
 #define BN_FAILURE 0
+
+
+/* Depending on whether we're in big endian or little endian, we use the corresponding (le)bin2bn function. */
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+static int size2bn (BIGNUM* res, size_t n) {
+  return BN_lebin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? BN_SUCCESS : BN_FAILURE;
+}
+#else
+static int size2bn (BIGNUM* res, size_t n) {
+  return BN_bin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? BN_SUCCESS : BN_FAILURE;
+}
+#endif
+
 
 BIGNUM** poly_alloc(size_t d) {
   BIGNUM** poly = malloc(sizeof(BIGNUM*) * (d + 1));
@@ -72,31 +87,37 @@ int horner (BIGNUM* res, BIGNUM* poly[], size_t d, BIGNUM* value, BIGNUM* q) {
 }
 
 
-int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t n, BIGNUM* q) {
+int interpol(BIGNUM* res, size_t n, BIGNUM* values[n], BIGNUM* q) {
   BN_CTX* ctx = BN_CTX_new();
   BIGNUM* poly = BN_new();
   BIGNUM* sub_den = BN_new();
   BIGNUM* den = BN_new();
   BIGNUM* neg = BN_new();
   BIGNUM* BN_zero = BN_new();
+  BIGNUM* BN_i = BN_new();
+  BIGNUM* BN_j = BN_new();
 
   if (ctx == NULL) goto err;
 
   for (size_t i = 0; i < n; i++)
   {
+    if (values[i] == NULL) continue;
     if (BN_one(poly) != BN_SUCCESS) goto err;
     for (size_t j = 0; j < n; j++)
     {
+      if (values[j] == NULL) continue;
       if (i != j)
       {
+        if (size2bn(BN_i, i+1) != BN_SUCCESS) goto err;
+        if (size2bn(BN_j, j+1) != BN_SUCCESS) goto err;
         /* sub_den = index[i] - index[j] mod p */
-        if (BN_mod_sub(sub_den, index[i], index[j], q, ctx) != BN_SUCCESS) goto err;
+        if (BN_mod_sub(sub_den, BN_i, BN_j, q, ctx) != BN_SUCCESS) goto err;
 
         /* den = (index[i] - index[j])^(-1) mod p */
         if (BN_mod_inverse(den, sub_den, q, ctx) == NULL) goto err;
         
         /* neg = 0 - index[j] mod p */
-        BN_copy(neg, index[j]);
+        BN_copy(neg, BN_j);
         if (BN_mod_sub(neg, BN_zero, neg, q, ctx) != BN_SUCCESS) goto err;
         
         /* At the end of those two lines, we have poly = poly * den * neg*/
@@ -116,6 +137,8 @@ int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t n, BIGNUM* q
   BN_free(den);
   BN_free(neg);
   BN_free(BN_zero);
+  BN_free(BN_i);
+  BN_free(BN_j);
 
   return BN_SUCCESS;
 
@@ -126,6 +149,8 @@ int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t n, BIGNUM* q
   BN_free(den);
   BN_free(neg);
   BN_free(BN_zero);
+  BN_free(BN_i);
+  BN_free(BN_j);
 
   return BN_FAILURE;
 }

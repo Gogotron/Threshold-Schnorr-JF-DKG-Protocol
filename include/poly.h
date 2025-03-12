@@ -13,4 +13,4 @@ int poly_rand(BIGNUM* poly[], size_t d, BIGNUM* q);
 int horner (BIGNUM* res, BIGNUM* poly[], size_t d, BIGNUM* value, BIGNUM* q);
 
 /* Lagrange (French :-p) interpolation on 0 over Z_q. Coordinates are (index[i], values[i]). Result is written in res */
-int interpol(BIGNUM* res, BIGNUM* index[], BIGNUM* values[], size_t n, BIGNUM* q);
+int interpol(BIGNUM* res, size_t n, BIGNUM* values[n], BIGNUM* q);
