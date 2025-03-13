@@ -1,11 +1,9 @@
 #include "network.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <unistd.h>
 
 #include <string.h>
-#include <time.h>
 
 #define BN_SUCCESS 1
 #define BN_FAILURE 0

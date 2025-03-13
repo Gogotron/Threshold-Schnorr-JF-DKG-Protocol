@@ -1,29 +1,17 @@
-#include <stdbool.h>
 #include <stdio.h>
 #include <unistd.h>
 
 #include <openssl/bn.h>
-#include <openssl/crypto.h>
-#include <openssl/evp.h>
 
 #include "dkg.h"
 #include "network.h"
-#include "poly.h"
+#include "schnorr.h"
 #include "structures.h"
 
 
 #define BN_SUCCESS 1
 #define BN_FAILURE 0
 #define SIGN_FAILURE -1
-
-#define HONESTY_FACTOR 7
-
-
-BIGNUM* randnum(BIGNUM* p) {
-  BIGNUM* r = BN_new();
-  BN_rand_range(r, p);
-  return r;
-}
 
 
 group_t group_new() {
@@ -186,66 +174,6 @@ int key_load(private_key_t* pk, char* filename) {
 }
 
 
-int hash(const unsigned char* message, size_t message_len, BIGNUM* num, BIGNUM** ret) {
-  EVP_MD_CTX* mdctx = NULL;
-  unsigned char* digest = NULL;
-  unsigned char num_bits[BN_num_bytes(num)];
-
-  mdctx = EVP_MD_CTX_new();
-  if (mdctx == NULL) goto err;
-  if (EVP_DigestInit_ex(mdctx, EVP_sha512(), NULL) != BN_SUCCESS) goto err;
-
-  size_t num_bits_len = BN_bn2bin(num, num_bits);
-  if (EVP_DigestUpdate(mdctx, num_bits, num_bits_len) != BN_SUCCESS) goto err;
-  if (EVP_DigestUpdate(mdctx, message, message_len) != BN_SUCCESS) goto err;
-
-  digest = (unsigned char *) OPENSSL_malloc(EVP_MD_size(EVP_sha512()));
-  if (digest == NULL) goto err;
-  unsigned int digest_len;
-  if (EVP_DigestFinal_ex(mdctx, digest, &digest_len) != BN_SUCCESS) goto err;
-
-  if (BN_bin2bn(digest, digest_len, *ret) == NULL) goto err;
-
-  EVP_MD_CTX_free(mdctx);
-  OPENSSL_free(digest);
-
-  return BN_SUCCESS;
-
-  err:
-  EVP_MD_CTX_free(mdctx);
-  OPENSSL_free(digest);
-
-  return BN_FAILURE;
-}
-
-
-
-int verify_equality(group_t group, BIGNUM* s_i, BIGNUM* y_i, BIGNUM* r_i, BIGNUM* c, bool* equal) {
-  BN_CTX* ctx = BN_CTX_new();
-  BIGNUM* LHS = BN_new();
-  BIGNUM* RHS = BN_new();
-
-  if (BN_mod_exp(LHS, group.g, s_i, group.p, ctx) != BN_SUCCESS) goto err;
-  if (BN_mod_exp(RHS, y_i, c, group.p, ctx) != BN_SUCCESS) goto err;
-  if (BN_mod_mul(RHS, RHS, r_i, group.p, ctx) != BN_SUCCESS) goto err;
-
-  *equal = BN_cmp(LHS, RHS) == 0;
-
-  BN_CTX_free(ctx);
-  BN_free(LHS);
-  BN_free(RHS);
-
-  return BN_SUCCESS;
-
-  err:
-  BN_CTX_free(ctx);
-  BN_free(LHS);
-  BN_free(RHS);
-
-  return BN_FAILURE;
-}
-
-
 int signature_save(signature_t sign, char* filename) {
   FILE* fp = fopen(filename, "w");
   if (fp == NULL) goto err;
@@ -282,229 +210,6 @@ int signature_load(signature_t* sign, char* filename) {
   return BN_SUCCESS;
 
   err:
-  return BN_FAILURE;
-}
-
-
-int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_len, signature_t* signature) {
-  BIGNUM* s[pk.n];
-  bool qual[pk.n];
-
-  BIGNUM* z_s[pk.n][pk.n];
-  BIGNUM* u_s[pk.n][pk.n];
-
-  BIGNUM* z[pk.n];
-  BIGNUM* u[pk.n];
-
-  for (size_t i = 0; i < pk.n; i++)
-    s[i] = NULL;
-
-  resynchronize(pk.n, pk.qual);
-
-  private_key_t pk_prime; /* r_i, u_i, r */
-  if (jf_dkg(pk.group, pk.t, pk.n, pk.qual, pk.index, &pk_prime) == BN_FAILURE) goto err;
-  if (!pk_prime.qual[pk.index]) return SIGN_FAILURE;
-
-  sleep(1);
-
-  BIGNUM* c = BN_new();
-  if (hash(message, message_len, pk_prime.y, &c) != BN_SUCCESS) goto err;
-
-  BN_CTX* ctx = BN_CTX_new();
-
-  BIGNUM* s_i = BN_new();
-  BN_mod_mul(s_i, c, pk.z_i, pk.group.q, ctx);
-  BN_mod_add(s_i, pk_prime.z_i, s_i, pk.group.q, ctx);
-
-  if (rand() % HONESTY_FACTOR != 0) {
-    if (send_pub((data_t) { SHARE, pk.index, 0, s_i }) != SEND_SUCCESS) goto err;
-  } else {
-    if (send_pub((data_t) { SHARE, pk.index, 0, randnum(pk.group.p) }) != SEND_SUCCESS) goto err;
-  }
-
-  /* Ensure everyone has finished broadcasting. */
-  sleep(1);
-
-  for (size_t i = 0; i < pk.n; i++) {
-    if (!pk_prime.qual[i]) continue;
-    data_t data;
-    while (receive_pub(&data) == RECEIVE_END);  /* check error values */
-    if (data.type != SHARE) goto err;
-    s[data.x] = data.n;
-  }
-
-  /* Ensure everyone has finished reading. */
-  sleep(1);
-
-  for (size_t i = 0; i < pk.n; i++)
-    qual[i] = false;
-  for (size_t i = 0 ; i < pk.n; i++) {
-    if (!pk_prime.qual[i]) continue;
-    bool equal;
-    if (verify_equality(pk.group, s[i], pk.y_shares[i], pk_prime.y_shares[i], c, &equal) != BN_SUCCESS) goto err;
-    qual[i] = equal;
-  }
-
-  for (size_t i = 0 ; i < pk.n; i++) {
-    if (!pk.qual[i]) continue;
-    /* QUAL */
-    if (pk_prime.qual[i]) continue;
-    /* QUAL \ QUAL' */
-    if (!(pk.qual[i] && !pk_prime.qual[i])) goto err;
-    send_pub((data_t) { REVEAL, i, pk.index, pk.s_j[i] });
-  }
-  for (size_t i = 0 ; i < pk.n; i++) {
-    if (!pk_prime.qual[i]) continue;
-    /* QUAL' */
-    if (qual[i]) continue;
-    /* QUAL' \ QUAL'' */
-    if (!(pk_prime.qual[i] && !qual[i])) goto err;
-    send_pub((data_t) { REVEAL, i, pk.index, pk.s_j[i] });
-    send_pub((data_t) { REVEAL, i, pk.index, pk_prime.s_j[i] });
-  }
-
-  /* Ensure everyone has finished broadcasting. */
-  sleep(1);
-
-  for (size_t i = 0 ; i < pk.n; i++) {
-    z[i] = NULL;
-    u[i] = NULL;
-    for (size_t j = 0 ; j < pk.n; j++) {
-      z_s[i][j] = NULL;
-      u_s[i][j] = NULL;
-    }
-  }
-
-  data_t data;
-  while (receive_pub(&data) == RECEIVE_SUCCESS) {
-    /* check error values */
-    if (data.type != REVEAL) goto err;
-
-    if (z_s[data.x][data.y] == NULL)
-      z_s[data.x][data.y] = data.n;
-    else
-      u_s[data.x][data.y] = data.n;
-  }
-
-  /* Ensure everyone has finished reading. */
-  sleep(1);
-
-  for (size_t i = 0 ; i < pk.n; i++) {
-    if (!pk.qual[i]) continue;
-    if (qual[i]) continue;
-    /* QUAL \ QUAL'' */
-
-    size_t count = 0;
-    for (size_t j = 0 ; j < pk.n; j++)
-      if (z_s[i][j] != NULL)
-        count++;
-    if (count <= pk.t) return SIGN_FAILURE; /* cannot reconstruct */
-
-    z[i] = BN_new();
-    if (z[i] == NULL) goto err;
-    if (interpol(z[i], pk.n, z_s[i], pk.group.q) != BN_SUCCESS) goto err;
-
-    printf("z_%ld = ", i);
-    BN_print_fp(stdout, z[i]);
-    printf("\n");
-  }
-
-  for (size_t i = 0 ; i < pk.n; i++) {
-    if (!pk_prime.qual[i]) continue;
-    if (qual[i]) continue;
-    /* QUAL' \ QUAL'' */
-
-    size_t count = 0;
-    for (size_t j = 0 ; j < pk.n; j++)
-      if (u_s[i][j] != NULL)
-        count++;
-    if (count <= pk.t) return SIGN_FAILURE; /* cannot reconstruct */
-
-    u[i] = BN_new();
-    if (u[i] == NULL) goto err;
-    if (interpol(u[i], pk.n, u_s[i], pk.group.q) != BN_SUCCESS) goto err;
-
-    printf("u_%ld = ", i);
-    BN_print_fp(stdout, u[i]);
-    printf("\n");
-  }
-
-  for (size_t i = 0 ; i < pk.n; i++) {
-    for (size_t j = 0 ; j < pk.n; j++) {
-      if (z_s[i][j] != NULL) {
-        printf("z_{%ld,%ld} = ", i, j);
-        BN_print_fp(stdout, z_s[i][j]);
-        printf("\n");
-      }
-      if (u_s[i][j] != NULL) {
-        printf("u_{%ld,%ld} = ", i, j);
-        BN_print_fp(stdout, u_s[i][j]);
-        printf("\n");
-      }
-    }
-  }
-
-  /* Final s_i */
-  for (size_t i = 0 ; i < pk.n; i++) {
-    if (!pk.qual[i]) continue;
-    if (qual[i]) continue;
-    /* QUAL \ QUAL'' */
-
-    if (s[i] == NULL) {
-      s[i] = BN_new();
-      if (s[i] == NULL) goto err;
-    }
-
-    if(BN_mod_mul(s[i], c, z[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
-
-    if (pk_prime.qual[i])
-      /* QUAL' \ QUAL'' */
-      if (BN_mod_add(s[i], s[i], u[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
-  }
-
-  BIGNUM* sign = BN_new();
-  for (size_t i = 0 ; i < pk.n; i++) {
-    if (!pk.qual[i]) continue;
-    if (BN_mod_add(sign, sign, s[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
-  }
-
-  *signature = (signature_t) { c, sign };
-
-  return BN_SUCCESS;
-
-  err:
-  return BN_FAILURE;
-}
-
-
-int schnorr_verify(public_key_t pk, const unsigned char* message, size_t message_len, signature_t sign, bool* valid) {
-  BN_CTX* ctx = BN_CTX_new();
-  BIGNUM* r = BN_new();
-  BIGNUM* y_inv_c = BN_new();
-
-  if (BN_mod_exp(r, pk.group.g, sign.s, pk.group.p, ctx) != BN_SUCCESS) goto err;
-
-  if (BN_mod_exp(y_inv_c, pk.y, sign.c, pk.group.p, ctx) != BN_SUCCESS) goto err;
-  if (BN_mod_inverse(y_inv_c, y_inv_c, pk.group.p, ctx) == NULL) goto err;
-
-  if (BN_mod_mul(r, r, y_inv_c, pk.group.p, ctx) != BN_SUCCESS) goto err;
-
-  BIGNUM* c = BN_new();
-  if (hash(message, message_len, r, &c) != BN_SUCCESS) goto err;
-
-  *valid = BN_cmp(c, sign.c) == 0;
-
-  BN_CTX_free(ctx);
-  BN_free(r);
-  BN_free(y_inv_c);
-
-  return BN_SUCCESS;
-
-  err:
-  BN_CTX_free(ctx);
-  BN_free(r);
-  BN_free(y_inv_c);
-
   return BN_FAILURE;
 }
 
@@ -551,9 +256,6 @@ int main() {
 
   sleep(1);
 
-  //BIGNUM* m = BN_new();
-  //if (m == NULL) return EXIT_FAILURE;
-  //if (BN_rand_range(m, group.q) != BN_SUCCESS) return EXIT_FAILURE;
   unsigned char message[15] = "hello world!";
 
   if (!pk.qual[index]) return EXIT_SUCCESS;
