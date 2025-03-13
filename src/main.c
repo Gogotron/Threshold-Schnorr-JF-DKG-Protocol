@@ -245,7 +245,13 @@ int verify_equality(group_t group, BIGNUM* s_i, BIGNUM* y_i, BIGNUM* r_i, BIGNUM
 }
 
 
-int schnorr(private_key_t pk, const unsigned char* message, size_t message_len) {
+typedef struct signature_t {
+  BIGNUM* c;
+  BIGNUM* s;
+} signature_t;
+
+
+int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_len, signature_t* signature) {
   BIGNUM* s[pk.n];
   bool qual[pk.n];
 
@@ -392,6 +398,25 @@ int schnorr(private_key_t pk, const unsigned char* message, size_t message_len) 
     }
   }
 
+  /* Final s_i */
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk.qual[i]) continue;
+    if (qual[i]) continue;
+
+    if(BN_mod_mul(s[i], c, z[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
+
+    if (pk_prime.qual[i])
+      if (BN_mod_add(s[i], s[i], u[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
+  }
+
+  BIGNUM* sign = BN_new();
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk.qual[i]) continue;
+    if (BN_mod_add(sign, sign, s[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
+  }
+
+  *signature = (signature_t) { c, sign };
+
   return BN_SUCCESS;
 
   err:
@@ -445,7 +470,14 @@ int main() {
   unsigned char message[15] = "hello world!";
 
   if (pk.qual[index]) {
-    if (schnorr(pk, message, 15) != BN_SUCCESS) return EXIT_FAILURE;
+    signature_t signature;
+    if (schnorr_sign(pk, message, 15, &signature) != BN_SUCCESS) return EXIT_FAILURE;
+
+    printf("Signature: ");
+    BN_print_fp(stdout, signature.c);
+    printf(", ");
+    BN_print_fp(stdout, signature.s);
+    printf("\n");
   }
 
   return EXIT_SUCCESS;
