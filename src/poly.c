@@ -9,11 +9,11 @@
 
 /* Depending on whether we're in big endian or little endian, we use the corresponding (le)bin2bn function. */
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-static int size2bn (BIGNUM* res, size_t n) {
+int size2bn (BIGNUM* res, size_t n) {
   return BN_lebin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? BN_SUCCESS : BN_FAILURE;
 }
 #else
-static int size2bn (BIGNUM* res, size_t n) {
+int size2bn (BIGNUM* res, size_t n) {
   return BN_bin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? BN_SUCCESS : BN_FAILURE;
 }
 #endif

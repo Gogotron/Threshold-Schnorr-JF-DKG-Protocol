@@ -5,11 +5,11 @@
 #include <openssl/bn.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
-#include <string.h>
 
 #include "dkg.h"
 #include "network.h"
 #include "poly.h"
+#include "structures.h"
 
 
 #define BN_SUCCESS 1
@@ -244,12 +244,6 @@ int verify_equality(group_t group, BIGNUM* s_i, BIGNUM* y_i, BIGNUM* r_i, BIGNUM
 
   return BN_FAILURE;
 }
-
-
-typedef struct signature_t {
-  BIGNUM* c;
-  BIGNUM* s;
-} signature_t;
 
 
 int signature_save(signature_t sign, char* filename) {

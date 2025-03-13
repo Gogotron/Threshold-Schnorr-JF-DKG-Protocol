@@ -3,8 +3,6 @@
 #include <stdio.h>
 #include <unistd.h>
 
-#include <endian.h>
-
 #include "network.h"
 #include "poly.h"
 
@@ -14,18 +12,6 @@
 
 /* For testing purposes, we induce some dishonesty. */
 #define HONESTY_FACTOR 7
-
-
-/* Depending on whether we're in big endian or little endian, we use the corresponding (le)bin2bn function. */
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
-static int size2bn (BIGNUM* res, size_t n) {
-  return BN_lebin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? BN_SUCCESS : BN_FAILURE;
-}
-#else
-static int size2bn (BIGNUM* res, size_t n) {
-  return BN_bin2bn((unsigned char*) &n, sizeof(size_t), res) != NULL ? BN_SUCCESS : BN_FAILURE;
-}
-#endif
 
 
 static int verify_equality(bool* equal, group_t group, size_t t, BIGNUM* A[t+1], BIGNUM* s, size_t j) {
