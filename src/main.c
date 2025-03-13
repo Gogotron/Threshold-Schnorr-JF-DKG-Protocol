@@ -307,7 +307,7 @@ int schnorr(private_key_t pk, const unsigned char* message, size_t message_len) 
     if (pk_prime.qual[i]) continue;
     /* QUAL \ QUAL' */
     if (!(pk.qual[i] && !pk_prime.qual[i])) goto err;
-    send_pub((data_t) { REVEAL, i, pk.index, pk.y_shares[i] });
+    send_pub((data_t) { REVEAL, i, pk.index, pk.s_j[i] });
   }
   for (size_t i = 0 ; i < pk.n; i++) {
     if (!pk_prime.qual[i]) continue;
@@ -315,8 +315,8 @@ int schnorr(private_key_t pk, const unsigned char* message, size_t message_len) 
     if (qual[i]) continue;
     /* QUAL' \ QUAL'' */
     if (!(pk_prime.qual[i] && !qual[i])) goto err;
-    send_pub((data_t) { REVEAL, i, pk.index, pk.y_shares[i] });
-    send_pub((data_t) { REVEAL, i, pk.index, pk_prime.y_shares[i] });
+    send_pub((data_t) { REVEAL, i, pk.index, pk.s_j[i] });
+    send_pub((data_t) { REVEAL, i, pk.index, pk_prime.s_j[i] });
   }
 
   /* Ensure everyone has finished broadcasting. */
