@@ -14,6 +14,7 @@
 
 #define BN_SUCCESS 1
 #define BN_FAILURE 0
+#define SIGN_FAILURE -1
 
 #define HONESTY_FACTOR 7
 
@@ -251,6 +252,46 @@ typedef struct signature_t {
 } signature_t;
 
 
+int signature_save(signature_t sign, char* filename) {
+  FILE* fp = fopen(filename, "w");
+  if (fp == NULL) goto err;
+
+  BN_print_fp(fp, sign.c);
+  fprintf(fp, "\n");
+  BN_print_fp(fp, sign.s);
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
+}
+
+
+int signature_load(signature_t* sign, char* filename) {
+  FILE* fp = fopen(filename, "r");
+  if (fp == NULL) goto err;
+
+  char line[4096];
+
+  sign->c = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&sign->c, line);
+
+  sign->s = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&sign->s, line);
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
+}
+
+
 int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_len, signature_t* signature) {
   BIGNUM* s[pk.n];
   bool qual[pk.n];
@@ -261,16 +302,19 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
   BIGNUM* z[pk.n];
   BIGNUM* u[pk.n];
 
+  for (size_t i = 0; i < pk.n; i++)
+    s[i] = NULL;
+
   resynchronize(pk.n, pk.qual);
 
   private_key_t pk_prime; /* r_i, u_i, r */
   if (jf_dkg(pk.group, pk.t, pk.n, pk.qual, pk.index, &pk_prime) == BN_FAILURE) goto err;
-  if (!pk_prime.qual[pk.index]) return BN_SUCCESS;
+  if (!pk_prime.qual[pk.index]) return SIGN_FAILURE;
 
   sleep(1);
 
   BIGNUM* c = BN_new();
-  if (hash(message, message_len, pk.y, &c) != BN_SUCCESS) goto err;
+  if (hash(message, message_len, pk_prime.y, &c) != BN_SUCCESS) goto err;
 
   BN_CTX* ctx = BN_CTX_new();
 
@@ -352,11 +396,15 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
   sleep(1);
 
   for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk.qual[i]) continue;
+    if (qual[i]) continue;
+    /* QUAL \ QUAL'' */
+
     size_t count = 0;
     for (size_t j = 0 ; j < pk.n; j++)
       if (z_s[i][j] != NULL)
         count++;
-    if (count <= pk.t) continue;
+    if (count <= pk.t) return SIGN_FAILURE; /* cannot reconstruct */
 
     z[i] = BN_new();
     if (z[i] == NULL) goto err;
@@ -368,11 +416,15 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
   }
 
   for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk_prime.qual[i]) continue;
+    if (qual[i]) continue;
+    /* QUAL' \ QUAL'' */
+
     size_t count = 0;
     for (size_t j = 0 ; j < pk.n; j++)
       if (u_s[i][j] != NULL)
         count++;
-    if (count <= pk.t) continue;
+    if (count <= pk.t) return SIGN_FAILURE; /* cannot reconstruct */
 
     u[i] = BN_new();
     if (u[i] == NULL) goto err;
@@ -402,10 +454,17 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
   for (size_t i = 0 ; i < pk.n; i++) {
     if (!pk.qual[i]) continue;
     if (qual[i]) continue;
+    /* QUAL \ QUAL'' */
+
+    if (s[i] == NULL) {
+      s[i] = BN_new();
+      if (s[i] == NULL) goto err;
+    }
 
     if(BN_mod_mul(s[i], c, z[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
 
     if (pk_prime.qual[i])
+      /* QUAL' \ QUAL'' */
       if (BN_mod_add(s[i], s[i], u[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
   }
 
@@ -420,6 +479,38 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
   return BN_SUCCESS;
 
   err:
+  return BN_FAILURE;
+}
+
+
+int schnorr_verify(public_key_t pk, const unsigned char* message, size_t message_len, signature_t sign, bool* valid) {
+  BN_CTX* ctx = BN_CTX_new();
+  BIGNUM* r = BN_new();
+  BIGNUM* y_inv_c = BN_new();
+
+  if (BN_mod_exp(r, pk.group.g, sign.s, pk.group.p, ctx) != BN_SUCCESS) goto err;
+
+  if (BN_mod_exp(y_inv_c, pk.y, sign.c, pk.group.p, ctx) != BN_SUCCESS) goto err;
+  if (BN_mod_inverse(y_inv_c, y_inv_c, pk.group.p, ctx) == NULL) goto err;
+
+  if (BN_mod_mul(r, r, y_inv_c, pk.group.p, ctx) != BN_SUCCESS) goto err;
+
+  BIGNUM* c = BN_new();
+  if (hash(message, message_len, r, &c) != BN_SUCCESS) goto err;
+
+  *valid = BN_cmp(c, sign.c) == 0;
+
+  BN_CTX_free(ctx);
+  BN_free(r);
+  BN_free(y_inv_c);
+
+  return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+  BN_free(r);
+  BN_free(y_inv_c);
+
   return BN_FAILURE;
 }
 
@@ -457,10 +548,12 @@ int main() {
   private_key_t pk;
   if (jf_dkg(group, t, n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
 
-  char filename[100];
-  snprintf(filename, 100, "priv-key_%ld", index);
-  key_save(pk, filename);
-  key_load(&pk, filename);
+  {
+    char filename[100];
+    snprintf(filename, 100, "priv-key_%ld", index);
+    key_save(pk, filename);
+    key_load(&pk, filename);
+  }
 
   sleep(1);
 
@@ -469,16 +562,41 @@ int main() {
   //if (BN_rand_range(m, group.q) != BN_SUCCESS) return EXIT_FAILURE;
   unsigned char message[15] = "hello world!";
 
-  if (pk.qual[index]) {
-    signature_t signature;
-    if (schnorr_sign(pk, message, 15, &signature) != BN_SUCCESS) return EXIT_FAILURE;
+  if (!pk.qual[index]) return EXIT_SUCCESS;
 
-    printf("Signature: ");
-    BN_print_fp(stdout, signature.c);
-    printf(", ");
-    BN_print_fp(stdout, signature.s);
-    printf("\n");
+  signature_t signature;
+  int ret = schnorr_sign(pk, message, 15, &signature);
+  if (ret == BN_FAILURE) return EXIT_FAILURE;
+  if (ret == SIGN_FAILURE) return EXIT_SUCCESS;
+
+  printf("Signature: ");
+  BN_print_fp(stdout, signature.c);
+  printf(", ");
+  BN_print_fp(stdout, signature.s);
+  printf("\n");
+
+  {
+    char filename[100];
+    snprintf(filename, 100, "signature_%ld", index);
+    signature_save(signature, filename);
+    signature_load(&signature, filename);
   }
+
+  public_key_t pub_key = {
+    pk.group,
+    pk.n,
+    pk.t,
+    pk.y,
+    pk.qual
+  };
+
+  bool valid;
+  if(schnorr_verify(pub_key, message, 15, signature, &valid) != BN_SUCCESS) return EXIT_FAILURE;
+
+  if (valid)
+    printf("Signature is valid!\n");
+  else
+    printf("Signature is NOT valid!\n");
 
   return EXIT_SUCCESS;
 }
