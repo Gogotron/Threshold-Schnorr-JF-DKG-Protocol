@@ -1,7 +1,10 @@
 #include <stdio.h>
 #include <unistd.h>
 
+#include <err.h>
+#include <getopt.h>
 #include <openssl/bn.h>
+#include <string.h>
 
 #include "dkg.h"
 #include "network.h"
@@ -214,7 +217,75 @@ int signature_load(signature_t* sign, char* filename) {
 }
 
 
-int main() {
+typedef enum {
+  GENERATE,
+  SIGN,
+  VERIFY
+} protocol_mode_t;
+
+
+int main(int argc, char* argv[]) {
+  int optc;
+  const char* opts = "t:s:b::w::cvVh";
+
+  const struct option long_opts[] = {
+    { "mode",    required_argument, NULL, 'm' },
+    { "input",   required_argument, NULL, 'i' },
+    { "output",  required_argument, NULL, 'o' },
+    { "message", required_argument, NULL, 'M' },
+    { NULL,      0,                 NULL,  0  }
+  };
+
+  protocol_mode_t mode;
+  bool mode_set = false;
+  char* input_filename = NULL;
+  char* output_filename = NULL;
+  char* message_filename = NULL;
+  while ((optc = getopt_long (argc, argv, opts, long_opts, NULL)) != -1) {
+    switch (optc) {
+      case 'm':
+        if (strlen(optarg) != 1)
+          errx(EXIT_FAILURE, "invalid mode");
+        switch (optarg[0]) {
+          case 'G':
+            mode = GENERATE;
+            break;
+
+          case 'S':
+            mode = SIGN;
+            break;
+
+          case 'V':
+            mode = VERIFY;
+            break;
+
+          default:
+            errx(EXIT_FAILURE, "invalid mode");
+        }
+        mode_set = true;
+        break;
+
+      case 'i':
+        input_filename = optarg;
+        break;
+
+      case 'o':
+        output_filename = optarg;
+        break;
+
+      case 'M':
+        message_filename = optarg;
+        break;
+
+      default:
+        fprintf(stderr, "Unrecognized argument.\n");
+        return EXIT_FAILURE;
+    }
+  }
+
+  if (!mode_set)
+    errx(EXIT_FAILURE, "mode not set");
+
   srand(time(NULL) ^ getpid());
 
   group_t group = group_new();
