@@ -372,26 +372,53 @@ int sign(const char key_filename[], const char signature_filename[], const char 
 }
 
 
+int verify(const char key_filename[], const char signature_filename[], const char message_filename[]) {
+  public_key_t pub_key;
+  if (pub_key_load(&pub_key, key_filename) == BN_FAILURE) return EXIT_FAILURE;
+
+  size_t message_len;
+  unsigned char* message = file_read(message_filename, &message_len);
+  if (message == NULL) return EXIT_FAILURE;
+
+  signature_t signature;
+  signature_load(&signature, signature_filename);
+
+  bool valid;
+  if(schnorr_verify(pub_key, message, message_len, signature, &valid) != BN_SUCCESS) return EXIT_FAILURE;
+
+  if (valid)
+    printf("Signature is valid!\n");
+  else
+    printf("Signature is NOT valid!\n");
+
+  return EXIT_SUCCESS;
+}
+
+
 int main(int argc, char* argv[]) {
+  srand(time(NULL) ^ getpid());
+
   int optc;
-  const char* opts = "m:i:o:M:";
+  const char* opts = "M:p:k:s:m:";
 
   const struct option long_opts[] = {
-    { "mode",    required_argument, NULL, 'm' },
-    { "input",   required_argument, NULL, 'i' },
-    { "output",  required_argument, NULL, 'o' },
-    { "message", required_argument, NULL, 'M' },
-    { NULL,      0,                 NULL,  0  }
+    { "mode",      required_argument, NULL, 'M' },
+    { "params",    required_argument, NULL, 'p' },
+    { "key",       required_argument, NULL, 'k' },
+    { "signature", required_argument, NULL, 's' },
+    { "message",   required_argument, NULL, 'm' },
+    { NULL,        0,                 NULL,  0  }
   };
 
   protocol_mode_t mode;
   bool mode_set = false;
-  char* input_filename = NULL;
-  char* output_filename = NULL;
+  char* params_filename = NULL;
+  char* key_filename = NULL;
+  char* signature_filename = NULL;
   char* message_filename = NULL;
   while ((optc = getopt_long (argc, argv, opts, long_opts, NULL)) != -1) {
     switch (optc) {
-      case 'm':
+      case 'M':
         if (strlen(optarg) != 1)
           errx(EXIT_FAILURE, "invalid mode");
         switch (optarg[0]) {
@@ -413,15 +440,19 @@ int main(int argc, char* argv[]) {
         mode_set = true;
         break;
 
-      case 'i':
-        input_filename = optarg;
+      case 'p':
+        params_filename = optarg;
         break;
 
-      case 'o':
-        output_filename = optarg;
+      case 'k':
+        key_filename = optarg;
         break;
 
-      case 'M':
+      case 's':
+        signature_filename = optarg;
+        break;
+
+      case 'm':
         message_filename = optarg;
         break;
 
@@ -436,101 +467,18 @@ int main(int argc, char* argv[]) {
 
   switch (mode) {
     case GENERATE:
-      if (input_filename == NULL || output_filename == NULL || message_filename != NULL)
+      if (params_filename == NULL || key_filename == NULL || signature_filename != NULL || message_filename != NULL)
         errx(EXIT_FAILURE, "bad arguments for chosen mode");
-      return generate(input_filename, output_filename);
+      return generate(params_filename, key_filename);
 
     case SIGN:
-      if (input_filename == NULL || output_filename == NULL || message_filename == NULL)
+      if (params_filename != NULL || key_filename == NULL || signature_filename == NULL || message_filename == NULL)
         errx(EXIT_FAILURE, "bad arguments for chosen mode");
-      return sign(input_filename, output_filename, message_filename);
+      return sign(key_filename, signature_filename, message_filename);
 
     case VERIFY:
-      if (input_filename == NULL || output_filename != NULL || message_filename == NULL)
+      if (params_filename != NULL || key_filename == NULL || signature_filename == NULL || message_filename == NULL)
         errx(EXIT_FAILURE, "bad arguments for chosen mode");
-      //return verify(input_filename, message_filename);
-      break;
+      return verify(key_filename, signature_filename, message_filename);
   }
-
-  /*
-
-  srand(time(NULL) ^ getpid());
-
-  group_t group = group_new();
-  if (group_load(&group, "params.txt") != 1) return EXIT_FAILURE;
-
-  printf("p=");
-  if (BN_print_fp(stdout, group.p) != BN_SUCCESS) return EXIT_FAILURE;
-  printf("\n");
-  printf("q=");
-  if (BN_print_fp(stdout, group.q) != BN_SUCCESS) return EXIT_FAILURE;
-  printf("\n");
-  printf("g=");
-  if (BN_print_fp(stdout, group.g) != BN_SUCCESS) return EXIT_FAILURE;
-  printf("\n");
-
-  size_t t = 2;
-  size_t n = 5;
-
-  printf("t=%ld\n", t);
-  printf("n=%ld\n", n);
-
-  bool qual[n];
-  for (size_t i = 0; i < n; i++)
-    qual[i] = true;
-
-  size_t index;
-  initialize(&index, n, true, qual);
-  printf("%ld\n", index);
-
-  private_key_t pk;
-  if (jf_dkg(group, t, n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
-
-  priv_key_save(pk, key_filename);
-
-  char filename[100];
-  snprintf(filename, 100, "priv-key_%ld", index);
-
-  sleep(1);
-
-  unsigned char message[15] = "hello world!";
-
-  if (!pk.qual[index]) return EXIT_SUCCESS;
-
-  signature_t signature;
-  int ret = schnorr_sign(pk, message, 15, &signature);
-  if (ret == BN_FAILURE) return EXIT_FAILURE;
-  if (ret == SIGN_FAILURE) return EXIT_SUCCESS;
-
-  printf("Signature: ");
-  BN_print_fp(stdout, signature.c);
-  printf(", ");
-  BN_print_fp(stdout, signature.s);
-  printf("\n");
-
-  {
-    char filename[100];
-    snprintf(filename, 100, "signature_%ld", index);
-    signature_save(signature, filename);
-    signature_load(&signature, filename);
-  }
-
-  public_key_t pub_key = {
-    pk.group,
-    pk.n,
-    pk.t,
-    pk.y,
-    pk.qual
-  };
-
-  bool valid;
-  if(schnorr_verify(pub_key, message, 15, signature, &valid) != BN_SUCCESS) return EXIT_FAILURE;
-
-  if (valid)
-    printf("Signature is valid!\n");
-  else
-    printf("Signature is NOT valid!\n");
-  */
-
-  return EXIT_SUCCESS;
 }

@@ -1,0 +1,33 @@
+#!/usr/bin/sh
+rm -f key_* sign_*
+
+mkdir -p netdata || exit 1
+rm -f netdata/* || exit 1
+
+n=$1
+for i in $( seq 1 $(($n)) )
+do
+	./main -M G -p params.txt -k key_$i &
+done
+
+sleep 12
+
+mkdir -p netdata || exit 1
+rm -f netdata/* || exit 1
+
+n=$1
+for i in $( seq 1 $(($n)) )
+do
+	./main -M S -k key_$i -s sign_$i -m message.txt &
+done
+
+sleep 12
+
+mkdir -p netdata || exit 1
+rm -f netdata/* || exit 1
+
+n=$1
+for i in $( seq 1 $(($n)) )
+do
+	./main -M V -k key_$i.pub -s sign_$i -m message.txt &
+done
