@@ -96,8 +96,6 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
   for (size_t i = 0; i < pk.n; i++)
     s[i] = NULL;
 
-  resynchronize(pk.n, pk.qual);
-
   private_key_t pk_prime; /* r_i, u_i, r */
   if (jf_dkg(pk.group, pk.t, pk.n, pk.qual, pk.index, &pk_prime) == BN_FAILURE) goto err;
   if (!pk_prime.qual[pk.index]) return SIGN_FAILURE;

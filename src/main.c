@@ -246,7 +246,7 @@ int pub_key_load(public_key_t* pk, const char* filename) {
 }
 
 
-int signature_save(signature_t sign, char* filename) {
+int signature_save(signature_t sign, const char* filename) {
   FILE* fp = fopen(filename, "w");
   if (fp == NULL) goto err;
 
@@ -263,7 +263,7 @@ int signature_save(signature_t sign, char* filename) {
 }
 
 
-int signature_load(signature_t* sign, char* filename) {
+int signature_load(signature_t* sign, const char* filename) {
   FILE* fp = fopen(filename, "r");
   if (fp == NULL) goto err;
 
@@ -316,6 +316,57 @@ int generate(const char params_filename[], const char key_filename[]) {
   char pub_key_filename[len];
   snprintf(pub_key_filename, len, "%s.pub", key_filename);
   if (pub_key_save(pk, pub_key_filename) == BN_FAILURE) return EXIT_FAILURE;
+
+  return EXIT_SUCCESS;
+}
+
+
+unsigned char* file_read(const char filename[], size_t* numbytes) {
+  FILE* fp = fopen(filename, "r");
+  if (fp == NULL) return NULL;
+
+  fseek(fp, 0, SEEK_END);
+  *numbytes = ftell(fp);
+  fseek(fp, 0, SEEK_SET);
+
+  unsigned char* buff = malloc(*numbytes * sizeof(unsigned char));
+  if (buff == NULL) {
+    fclose(fp);
+    return NULL;
+  }
+
+  
+  fread(buff, sizeof(unsigned char), *numbytes, fp);
+  fclose(fp);
+
+  return buff;
+}
+
+
+int sign(const char key_filename[], const char signature_filename[], const char message_filename[]) {
+  private_key_t pk;
+  if (priv_key_load(&pk, key_filename) == BN_FAILURE) return EXIT_FAILURE;
+
+  if (!pk.qual[pk.index]) return EXIT_FAILURE;
+
+  size_t message_len;
+  unsigned char* message = file_read(message_filename, &message_len);
+  if (message == NULL) return EXIT_FAILURE;
+
+  initialize(&pk.index, pk.n, false, pk.qual);
+
+  signature_t signature;
+  int ret = schnorr_sign(pk, message, message_len, &signature);
+  if (ret == BN_FAILURE) return EXIT_FAILURE;
+  if (ret == SIGN_FAILURE) return EXIT_SUCCESS;
+
+  printf("Signature: ");
+  BN_print_fp(stdout, signature.c);
+  printf(", ");
+  BN_print_fp(stdout, signature.s);
+  printf("\n");
+
+  if (signature_save(signature, signature_filename) != BN_SUCCESS) return EXIT_FAILURE;
 
   return EXIT_SUCCESS;
 }
@@ -392,12 +443,13 @@ int main(int argc, char* argv[]) {
     case SIGN:
       if (input_filename == NULL || output_filename == NULL || message_filename == NULL)
         errx(EXIT_FAILURE, "bad arguments for chosen mode");
-      //return sign(input_filename, output_filename, message_filename);
+      return sign(input_filename, output_filename, message_filename);
 
     case VERIFY:
       if (input_filename == NULL || output_filename != NULL || message_filename == NULL)
         errx(EXIT_FAILURE, "bad arguments for chosen mode");
       //return verify(input_filename, message_filename);
+      break;
   }
 
   /*
