@@ -27,7 +27,7 @@ group_t group_new() {
 }
 
 
-int group_load(group_t* group, char* filename) {
+int group_load(group_t* group, const char* filename) {
   FILE* fp = NULL;
   char* p_digits = NULL;
   char* q_digits = NULL;
@@ -73,7 +73,7 @@ void group_free(group_t group) {
 }
 
 
-int key_save(private_key_t pk, char* filename) {
+int priv_key_save(private_key_t pk, const char* filename) {
   FILE* fp = fopen(filename, "w");
   if (fp == NULL) goto err;
 
@@ -113,7 +113,34 @@ int key_save(private_key_t pk, char* filename) {
 }
 
 
-int key_load(private_key_t* pk, char* filename) {
+int pub_key_save(private_key_t pk, const char* filename) {
+  FILE* fp = fopen(filename, "w");
+  if (fp == NULL) goto err;
+
+  BN_print_fp(fp, pk.group.p);
+  fprintf(fp, "\n");
+  BN_print_fp(fp, pk.group.q);
+  fprintf(fp, "\n");
+  BN_print_fp(fp, pk.group.g);
+  fprintf(fp, "\n");
+  fprintf(fp, "%ld\n", pk.n);
+  fprintf(fp, "%ld\n", pk.t);
+  BN_print_fp(fp, pk.y);
+  fprintf(fp, "\n");
+  for (size_t i = 0; i < pk.n; i++)
+    fprintf(fp, "%d ", pk.qual[i]);
+  fprintf(fp, "\n");
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
+}
+
+
+int priv_key_load(private_key_t* pk, const char* filename) {
   FILE* fp = fopen(filename, "r");
   if (fp == NULL) goto err;
 
@@ -177,6 +204,48 @@ int key_load(private_key_t* pk, char* filename) {
 }
 
 
+int pub_key_load(public_key_t* pk, const char* filename) {
+  FILE* fp = fopen(filename, "r");
+  if (fp == NULL) goto err;
+
+  char line[4096];
+
+  pk->group.p = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&pk->group.p, line);
+
+  pk->group.q = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&pk->group.q, line);
+
+  pk->group.g = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&pk->group.g, line);
+
+  fscanf(fp, "%ld\n", &pk->n);
+
+  fscanf(fp, "%ld\n", &pk->t);
+
+  pk->y = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&pk->y, line);
+
+  pk->qual = malloc(sizeof(bool) * pk->n);
+  for (size_t i = 0; i < pk->n; i++) {
+    int b_int;
+    fscanf(fp, "%d ", &b_int);
+    pk->qual[i] = b_int;
+  }
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
+}
+
+
 int signature_save(signature_t sign, char* filename) {
   FILE* fp = fopen(filename, "w");
   if (fp == NULL) goto err;
@@ -224,9 +293,37 @@ typedef enum {
 } protocol_mode_t;
 
 
+int generate(const char params_filename[], const char key_filename[]) {
+  group_t group = group_new();
+  if (group_load(&group, params_filename) != 1) return EXIT_FAILURE;
+
+  size_t t = 2;
+  size_t n = 5;
+
+  bool qual[n];
+  for (size_t i = 0; i < n; i++)
+    qual[i] = true;
+
+  size_t index;
+  initialize(&index, n, true, qual);
+
+  private_key_t pk;
+  if (jf_dkg(group, t, n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
+
+  if (priv_key_save(pk, key_filename) == BN_FAILURE) return EXIT_FAILURE;
+
+  size_t len = strlen(key_filename) + 4 + 1;
+  char pub_key_filename[len];
+  snprintf(pub_key_filename, len, "%s.pub", key_filename);
+  if (pub_key_save(pk, pub_key_filename) == BN_FAILURE) return EXIT_FAILURE;
+
+  return EXIT_SUCCESS;
+}
+
+
 int main(int argc, char* argv[]) {
   int optc;
-  const char* opts = "t:s:b::w::cvVh";
+  const char* opts = "m:i:o:M:";
 
   const struct option long_opts[] = {
     { "mode",    required_argument, NULL, 'm' },
@@ -286,6 +383,25 @@ int main(int argc, char* argv[]) {
   if (!mode_set)
     errx(EXIT_FAILURE, "mode not set");
 
+  switch (mode) {
+    case GENERATE:
+      if (input_filename == NULL || output_filename == NULL || message_filename != NULL)
+        errx(EXIT_FAILURE, "bad arguments for chosen mode");
+      return generate(input_filename, output_filename);
+
+    case SIGN:
+      if (input_filename == NULL || output_filename == NULL || message_filename == NULL)
+        errx(EXIT_FAILURE, "bad arguments for chosen mode");
+      //return sign(input_filename, output_filename, message_filename);
+
+    case VERIFY:
+      if (input_filename == NULL || output_filename != NULL || message_filename == NULL)
+        errx(EXIT_FAILURE, "bad arguments for chosen mode");
+      //return verify(input_filename, message_filename);
+  }
+
+  /*
+
   srand(time(NULL) ^ getpid());
 
   group_t group = group_new();
@@ -318,12 +434,10 @@ int main(int argc, char* argv[]) {
   private_key_t pk;
   if (jf_dkg(group, t, n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
 
-  {
-    char filename[100];
-    snprintf(filename, 100, "priv-key_%ld", index);
-    key_save(pk, filename);
-    key_load(&pk, filename);
-  }
+  priv_key_save(pk, key_filename);
+
+  char filename[100];
+  snprintf(filename, 100, "priv-key_%ld", index);
 
   sleep(1);
 
@@ -364,6 +478,7 @@ int main(int argc, char* argv[]) {
     printf("Signature is valid!\n");
   else
     printf("Signature is NOT valid!\n");
+  */
 
   return EXIT_SUCCESS;
 }
