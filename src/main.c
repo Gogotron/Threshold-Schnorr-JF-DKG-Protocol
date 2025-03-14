@@ -17,6 +17,13 @@
 #define SIGN_FAILURE -1
 
 
+typedef enum {
+  GENERATE,
+  SIGN,
+  VERIFY
+} protocol_mode_t;
+
+
 group_t group_new() {
   group_t group;
   group.p = BN_new();
@@ -284,13 +291,6 @@ int signature_load(signature_t* sign, const char* filename) {
   err:
   return BN_FAILURE;
 }
-
-
-typedef enum {
-  GENERATE,
-  SIGN,
-  VERIFY
-} protocol_mode_t;
 
 
 int generate(const char params_filename[], const char key_filename[]) {
