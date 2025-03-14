@@ -15,15 +15,6 @@
 #define BN_FAILURE 0
 #define SIGN_FAILURE -1
 
-#define HONESTY_FACTOR 7
-
-
-static BIGNUM* randnum(BIGNUM* p) {
-  BIGNUM* r = BN_new();
-  BN_rand_range(r, p);
-  return r;
-}
-
 
 static int hash(const unsigned char* message, size_t message_len, BIGNUM* num, BIGNUM** ret) {
   EVP_MD_CTX* mdctx = NULL;

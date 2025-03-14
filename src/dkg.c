@@ -10,8 +10,13 @@
 #define BN_SUCCESS 1
 #define BN_FAILURE 0
 
-/* For testing purposes, we induce some dishonesty. */
-#define HONESTY_FACTOR 7
+
+
+BIGNUM* randnum(BIGNUM* p) {
+  BIGNUM* r = BN_new();
+  BN_rand_range(r, p);
+  return r;
+}
 
 
 static int verify_equality(bool* equal, group_t group, size_t t, BIGNUM* A[t+1], BIGNUM* s, size_t j) {
@@ -141,7 +146,7 @@ static int computation2(group_t group, size_t t, size_t n, bool qual[n], BIGNUM*
 }
 
 
-static int computation3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
+static int computation3(group_t group, size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
   for (size_t j = 0; j < n; j++) {
     if (complaints[j]) {
       /* Reveal s_ij */
@@ -150,11 +155,7 @@ static int computation3(size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reve
         reveals[j] = BN_dup(s[j]);
       } else {
         /* Dishonest */
-        for (size_t i = 1; i <= n; i++)
-          if (s[(j+i)%n] != NULL) {
-            reveals[j] = BN_dup(s[(j+i)%n]);
-            break;
-          }
+        reveals[j] = randnum(group.q);
       }
       if (reveals[j] == NULL) goto err;
     }
@@ -294,7 +295,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
         if (send_priv((data_t) { SHARE, index, j, s_i[j] }, j) == SEND_ERROR) goto err;
       } else {
         /* Dishonest. */
-        if (send_priv((data_t) { SHARE, index, j, group.g }, j) == SEND_ERROR) goto err;
+        if (send_priv((data_t) { SHARE, index, j, randnum(group.g) }, j) == SEND_ERROR) goto err;
       }
     }
   }
@@ -368,7 +369,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   sleep(1);
   /* Round 2 end */
 
-  if (computation3(n, complaints[index], s_i, reveals_i) != BN_SUCCESS) goto err;
+  if (computation3(group, n, complaints[index], s_i, reveals_i) != BN_SUCCESS) goto err;
 
   /* Round 3 start */
   for (size_t j = 0; j < n; j++) {

@@ -8,6 +8,13 @@
 #include "structures.h"
 
 
+/* For testing purposes, we induce some dishonesty. */
+#define HONESTY_FACTOR 7
+
+
+BIGNUM* randnum(BIGNUM* p);
+
+
 int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, private_key_t* pk);
 
 #endif /* DKG_H */
