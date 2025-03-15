@@ -49,8 +49,18 @@ static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
 
     case VERIF:
       {
-        char* digits = BN_bn2hex(data.n);
-        if (digits == NULL) goto err;
+        char* digits;
+        switch (group_type) {
+          case FF:
+            digits = BN_bn2hex(data.n);
+            if (digits == NULL) goto err;
+            break;
+
+          case EC:
+            fprintf(stderr, "not implemented");
+            exit(1);
+        }
+
         printf("P_%ld broadcasts: A_{%ld,%ld}=%s\n", data.x, data.x, data.y, digits);
         /* check return value */
         if (snprintf(line, MAX_LINE_LENGTH, "VERIF %ld %ld %s\n", data.x, data.y, digits) >= MAX_LINE_LENGTH) goto err;
@@ -132,7 +142,6 @@ static int line2data(char line[MAX_LINE_LENGTH], data_t* data) {
       goto err;
   }
 
-
   /* Read indices and number */
   data->n = NULL;
   switch (data->type) {
@@ -148,7 +157,16 @@ static int line2data(char line[MAX_LINE_LENGTH], data_t* data) {
     default:
       int lead;
       sscanf(line, "%*s %zu %zu %n", &data->x, &data->y, &lead);
-      if (BN_hex2bn(&data->n, line+lead) == BN_FAILURE) goto err;
+
+      switch (group_type) {
+        case FF:
+          if (BN_hex2bn((BIGNUM**) &data->n, line+lead) == BN_FAILURE) goto err;
+          break;
+
+        case EC:
+          fprintf(stderr, "not implemented");
+          exit(1);
+      }
   }
 
   return PARSE_SUCCESS;

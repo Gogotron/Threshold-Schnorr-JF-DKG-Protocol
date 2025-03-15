@@ -30,7 +30,7 @@ typedef struct data_t {
   datatype_t type;
   size_t x;
   size_t y;
-  BIGNUM* n;
+  void* n;
 } data_t;
 
 
