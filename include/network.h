@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 #include <openssl/bn.h>
+#include <openssl/ec.h>
 
 #define SEND_ERROR -1
 #define SEND_SUCCESS 0
@@ -20,16 +21,20 @@ typedef enum {
   REVEAL
 } datatype_t;
 
+typedef enum {
+  FF, /* Finite Field */
+  EC  /* Elliptic Curve */
+} group_type_t;
 
 typedef struct data_t {
   datatype_t type;
   size_t x;
   size_t y;
-  BIGNUM* n;
+  void* n;
 } data_t;
 
 
-int initialize(size_t* index, size_t n, bool reset_index, bool qual[n]);
+int initialize(group_type_t gt, size_t* index, size_t n, bool reset_index, bool qual[n], EC_GROUP* ecg);
 
 
 int resynchronize(size_t n, bool qual[n]);

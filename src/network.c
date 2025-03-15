@@ -35,6 +35,8 @@ typedef struct {
 netfile_t broadcast_file = { 0, NETDATA_FOLDER"/broadcasts.txt" };
 netfile_t private_file;
 size_t src;
+group_type_t group_type;
+EC_GROUP* ec_group;
 
 
 static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
@@ -47,8 +49,19 @@ static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
 
     case VERIF:
       {
-        char* digits = BN_bn2hex(data.n);
+        char* digits;
+        switch (group_type) {
+          case FF:
+            digits = BN_bn2hex(data.n);
+            break;
+
+          case EC:
+            BN_CTX* ctx = BN_CTX_new();
+            digits = EC_POINT_point2hex(ec_group, data.n, POINT_CONVERSION_COMPRESSED, ctx);
+            break;
+        }
         if (digits == NULL) goto err;
+
         printf("P_%ld broadcasts: A_{%ld,%ld}=%s\n", data.x, data.x, data.y, digits);
         /* check return value */
         if (snprintf(line, MAX_LINE_LENGTH, "VERIF %ld %ld %s\n", data.x, data.y, digits) >= MAX_LINE_LENGTH) goto err;
@@ -130,7 +143,6 @@ static int line2data(char line[MAX_LINE_LENGTH], data_t* data) {
       goto err;
   }
 
-
   /* Read indices and number */
   data->n = NULL;
   switch (data->type) {
@@ -146,7 +158,18 @@ static int line2data(char line[MAX_LINE_LENGTH], data_t* data) {
     default:
       int lead;
       sscanf(line, "%*s %zu %zu %n", &data->x, &data->y, &lead);
-      if (BN_hex2bn(&data->n, line+lead) == BN_FAILURE) goto err;
+
+      switch (group_type) {
+        case FF:
+          if (BN_hex2bn((BIGNUM**) &data->n, line+lead) == BN_FAILURE) goto err;
+          break;
+
+        case EC:
+          BN_CTX* ctx = BN_CTX_new();
+          data->n = BN_new();
+          EC_POINT_hex2point(ec_group, line+lead, (EC_POINT*) data->n, ctx);
+          break;
+      }
   }
 
   return PARSE_SUCCESS;
@@ -231,8 +254,12 @@ static int read_data(netfile_t* netfile, data_t* data) {
 }
 
 
-int initialize(size_t* index, size_t n, bool reset_index, bool qual[n]) {
+int initialize(group_type_t gt, size_t* index, size_t n, bool reset_index, bool qual[n], EC_GROUP* ecg) {
   char* filename = NULL;
+
+  group_type = gt;
+  if (group_type == EC)
+    ec_group = ecg;
 
   if (reset_index) {
     pid_t pid = getpid();

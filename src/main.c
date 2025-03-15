@@ -310,7 +310,7 @@ static int generate(const char params_filename[], const char key_filename[]) {
     qual[i] = true;
 
   size_t index;
-  initialize(&index, params.n, true, qual);
+  initialize(FF, &index, params.n, true, qual, NULL);
 
   private_key_t pk;
   if (jf_dkg(params.group, params.t, params.n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
@@ -336,7 +336,7 @@ static int sign(const char key_filename[], const char signature_filename[], cons
   unsigned char* message = file_read(message_filename, &message_len);
   if (message == NULL) return EXIT_FAILURE;
 
-  initialize(&pk.index, pk.n, false, pk.qual);
+  initialize(FF, &pk.index, pk.n, false, pk.qual, NULL);
 
   signature_t signature;
   int ret = schnorr_sign(pk, message, message_len, &signature);
