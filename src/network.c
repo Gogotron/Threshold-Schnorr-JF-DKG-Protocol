@@ -165,8 +165,10 @@ static int line2data(char line[MAX_LINE_LENGTH], data_t* data) {
           break;
 
         case EC:
-          fprintf(stderr, "not implemented");
-          exit(1);
+          BN_CTX* ctx = BN_CTX_new();
+          data->n = BN_new();
+          EC_POINT_hex2point(ec_group, line+lead, (EC_POINT*) data->n, ctx);
+          break;
       }
   }
 
