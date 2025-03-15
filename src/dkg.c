@@ -16,10 +16,20 @@
 
 
 
-BIGNUM* randnum(BIGNUM* p) {
-  BIGNUM* r = BN_new();
-  BN_rand_range(r, p);
+BIGNUM* randnum(BIGNUM* mod) {
+  BIGNUM* r = NULL;
+
+  r = BN_new();
+  if (r == NULL) goto err;
+
+  if (BN_rand_range(r, mod) != BN_SUCCESS) goto err;
+
   return r;
+
+  err:
+  BN_free(r);
+
+  return NULL;
 }
 
 
@@ -299,7 +309,7 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
         if (send_priv((data_t) { SHARE, index, j, s_i[j] }, j) == SEND_ERROR) goto err;
       } else {
         /* Dishonest. */
-        if (send_priv((data_t) { SHARE, index, j, randnum(group.g) }, j) == SEND_ERROR) goto err;
+        if (send_priv((data_t) { SHARE, index, j, randnum(group.q) }, j) == SEND_ERROR) goto err;
       }
     }
   }

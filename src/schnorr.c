@@ -108,7 +108,7 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
   if (rand() % HONESTY_FACTOR != 0) {
     if (send_pub((data_t) { SHARE, pk.index, 0, s_i }) != SEND_SUCCESS) goto err;
   } else {
-    if (send_pub((data_t) { SHARE, pk.index, 0, randnum(pk.group.p) }) != SEND_SUCCESS) goto err;
+    if (send_pub((data_t) { SHARE, pk.index, 0, randnum(pk.group.q) }) != SEND_SUCCESS) goto err;
   }
 
   /* Ensure everyone has finished broadcasting. */
