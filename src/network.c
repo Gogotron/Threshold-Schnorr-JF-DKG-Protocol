@@ -53,13 +53,14 @@ static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
         switch (group_type) {
           case FF:
             digits = BN_bn2hex(data.n);
-            if (digits == NULL) goto err;
             break;
 
           case EC:
-            fprintf(stderr, "not implemented");
-            exit(1);
+            BN_CTX* ctx = BN_CTX_new();
+            digits = EC_POINT_point2hex(ec_group, data.n, POINT_CONVERSION_COMPRESSED, ctx);
+            break;
         }
+        if (digits == NULL) goto err;
 
         printf("P_%ld broadcasts: A_{%ld,%ld}=%s\n", data.x, data.x, data.y, digits);
         /* check return value */
