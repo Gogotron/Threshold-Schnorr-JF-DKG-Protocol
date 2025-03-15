@@ -16,6 +16,8 @@
 #define BN_FAILURE 0
 #define SIGN_FAILURE -1
 
+#define NOT_IMPLEMENTED() {err(EXIT_FAILURE, "not implemented");}
+
 
 typedef enum {
   GENERATE,
@@ -382,9 +384,10 @@ int main(int argc, char* argv[]) {
   srand(time(NULL) ^ getpid());
 
   int optc;
-  const char* opts = "M:p:k:s:m:";
+  const char* opts = "T:M:p:k:s:m:";
 
   const struct option long_opts[] = {
+    { "type",      required_argument, NULL, 'T' },
     { "mode",      required_argument, NULL, 'M' },
     { "params",    required_argument, NULL, 'p' },
     { "key",       required_argument, NULL, 'k' },
@@ -393,6 +396,7 @@ int main(int argc, char* argv[]) {
     { NULL,        0,                 NULL,  0  }
   };
 
+  group_type_t group_type = FF;
   protocol_mode_t mode;
   bool mode_set = false;
   char* params_filename = NULL;
@@ -401,6 +405,18 @@ int main(int argc, char* argv[]) {
   char* message_filename = NULL;
   while ((optc = getopt_long (argc, argv, opts, long_opts, NULL)) != -1) {
     switch (optc) {
+      case 'T':
+        if (strlen(optarg) != 2)
+          errx(EXIT_FAILURE, "invalid group type");
+
+        if (optarg[0] == 'F' && optarg[1] == 'F')
+          group_type = FF;
+        else if (optarg[0] == 'E' && optarg[1] == 'C')
+          group_type = EC;
+        else
+          errx(EXIT_FAILURE, "invalid group type");
+        break;
+
       case 'M':
         if (strlen(optarg) != 1)
           errx(EXIT_FAILURE, "invalid mode");
@@ -452,16 +468,37 @@ int main(int argc, char* argv[]) {
     case GENERATE:
       if (params_filename == NULL || key_filename == NULL || signature_filename != NULL || message_filename != NULL)
         errx(EXIT_FAILURE, "bad arguments for chosen mode");
-      return generate(params_filename, key_filename);
+      switch (group_type) {
+        case FF:
+          return generate(params_filename, key_filename);
+
+        case EC:
+          NOT_IMPLEMENTED()
+      }
+      break;
 
     case SIGN:
       if (params_filename != NULL || key_filename == NULL || signature_filename == NULL || message_filename == NULL)
         errx(EXIT_FAILURE, "bad arguments for chosen mode");
-      return sign(key_filename, signature_filename, message_filename);
+      switch (group_type) {
+        case FF:
+          return sign(key_filename, signature_filename, message_filename);
+
+        case EC:
+          NOT_IMPLEMENTED()
+      }
+      break;
 
     case VERIFY:
       if (params_filename != NULL || key_filename == NULL || signature_filename == NULL || message_filename == NULL)
         errx(EXIT_FAILURE, "bad arguments for chosen mode");
-      return verify(key_filename, signature_filename, message_filename);
+      switch (group_type) {
+        case FF:
+          return verify(key_filename, signature_filename, message_filename);
+
+        case EC:
+          NOT_IMPLEMENTED()
+      }
+      break;
   }
 }
