@@ -107,33 +107,6 @@ int priv_key_save(private_key_t pk, const char* filename) {
 }
 
 
-int pub_key_save(private_key_t pk, const char* filename) {
-  FILE* fp = fopen(filename, "w");
-  if (fp == NULL) goto err;
-
-  BN_print_fp(fp, pk.group.p);
-  fprintf(fp, "\n");
-  BN_print_fp(fp, pk.group.q);
-  fprintf(fp, "\n");
-  BN_print_fp(fp, pk.group.g);
-  fprintf(fp, "\n");
-  fprintf(fp, "%ld\n", pk.n);
-  fprintf(fp, "%ld\n", pk.t);
-  BN_print_fp(fp, pk.y);
-  fprintf(fp, "\n");
-  for (size_t i = 0; i < pk.n; i++)
-    fprintf(fp, "%d ", pk.qual[i]);
-  fprintf(fp, "\n");
-
-  fclose(fp);
-
-  return BN_SUCCESS;
-
-  err:
-  return BN_FAILURE;
-}
-
-
 int priv_key_load(private_key_t* pk, const char* filename) {
   FILE* fp = fopen(filename, "r");
   if (fp == NULL) goto err;
@@ -188,6 +161,33 @@ int priv_key_load(private_key_t* pk, const char* filename) {
       fgets(line, 4096, fp);
       BN_hex2bn(&pk->s_j[i], line);
     }
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
+}
+
+
+int pub_key_save(private_key_t pk, const char* filename) {
+  FILE* fp = fopen(filename, "w");
+  if (fp == NULL) goto err;
+
+  BN_print_fp(fp, pk.group.p);
+  fprintf(fp, "\n");
+  BN_print_fp(fp, pk.group.q);
+  fprintf(fp, "\n");
+  BN_print_fp(fp, pk.group.g);
+  fprintf(fp, "\n");
+  fprintf(fp, "%ld\n", pk.n);
+  fprintf(fp, "%ld\n", pk.t);
+  BN_print_fp(fp, pk.y);
+  fprintf(fp, "\n");
+  for (size_t i = 0; i < pk.n; i++)
+    fprintf(fp, "%d ", pk.qual[i]);
+  fprintf(fp, "\n");
 
   fclose(fp);
 
@@ -280,6 +280,28 @@ int signature_load(signature_t* sign, const char* filename) {
 }
 
 
+unsigned char* file_read(const char filename[], size_t* numbytes) {
+  FILE* fp = fopen(filename, "r");
+  if (fp == NULL) return NULL;
+
+  fseek(fp, 0, SEEK_END);
+  *numbytes = ftell(fp);
+  fseek(fp, 0, SEEK_SET);
+
+  unsigned char* buff = malloc(*numbytes * sizeof(unsigned char));
+  if (buff == NULL) {
+    fclose(fp);
+    return NULL;
+  }
+
+  
+  fread(buff, sizeof(unsigned char), *numbytes, fp);
+  fclose(fp);
+
+  return buff;
+}
+
+
 int generate(const char params_filename[], const char key_filename[]) {
   params_t params;
   if (params_load(&params, params_filename) != 1) return EXIT_FAILURE;
@@ -302,28 +324,6 @@ int generate(const char params_filename[], const char key_filename[]) {
   if (pub_key_save(pk, pub_key_filename) == BN_FAILURE) return EXIT_FAILURE;
 
   return EXIT_SUCCESS;
-}
-
-
-unsigned char* file_read(const char filename[], size_t* numbytes) {
-  FILE* fp = fopen(filename, "r");
-  if (fp == NULL) return NULL;
-
-  fseek(fp, 0, SEEK_END);
-  *numbytes = ftell(fp);
-  fseek(fp, 0, SEEK_SET);
-
-  unsigned char* buff = malloc(*numbytes * sizeof(unsigned char));
-  if (buff == NULL) {
-    fclose(fp);
-    return NULL;
-  }
-
-  
-  fread(buff, sizeof(unsigned char), *numbytes, fp);
-  fclose(fp);
-
-  return buff;
 }
 
 
