@@ -24,59 +24,46 @@ typedef enum {
 } protocol_mode_t;
 
 
-group_t group_new() {
+typedef struct params_t {
+  size_t n;
+  size_t t;
   group_t group;
-  group.p = BN_new();
-  group.q = BN_new();
-  group.g = BN_new();
-
-  return group;
-}
+} params_t;
 
 
-int group_load(group_t* group, const char* filename) {
-  FILE* fp = NULL;
-  char* p_digits = NULL;
-  char* q_digits = NULL;
-  char* g_digits = NULL;
-
-  fp = fopen(filename, "r");
+int params_load(params_t* params, const char* filename) {
+  FILE* fp = fopen(filename, "r");
   if (fp == NULL) goto err;
 
-  /* q divides p-1 and g generates the subgroup of Zp of order q */
-  size_t p_length;
-  if (getline(&p_digits, &p_length, fp) == -1) goto err;
-  if (BN_hex2bn(&group->p, p_digits) == BN_FAILURE) goto err;
+  char* line = NULL;
+  size_t len = 0;
 
-  size_t q_length;
-  if (getline(&q_digits, &q_length, fp) == -1) goto err;
-  if (BN_hex2bn(&group->q, q_digits) == BN_FAILURE) goto err;
+  params->group.p = BN_new();
+  if(params->group.p == NULL) goto err;
+  if (getline(&line, &len, fp) == -1) goto err;
+  if (BN_hex2bn(&params->group.p, line) == BN_FAILURE) goto err;
 
-  size_t g_length;
-  if (getline(&g_digits, &g_length, fp) == -1) goto err;
-  if (BN_hex2bn(&group->g, g_digits) == BN_FAILURE) goto err;
+  params->group.q = BN_new();
+  if(params->group.q == NULL) goto err;
+  if (getline(&line, &len, fp) == -1) goto err;
+  if (BN_hex2bn(&params->group.q, line) == BN_FAILURE) goto err;
 
-  free(p_digits);
-  free(q_digits);
-  free(g_digits);
+  params->group.g = BN_new();
+  if(params->group.g == NULL) goto err;
+  if (getline(&line, &len, fp) == -1) goto err;
+  if (BN_hex2bn(&params->group.g, line) == BN_FAILURE) goto err;
+
+  fscanf(fp, "%ld\n", &params->n);
+
+  fscanf(fp, "%ld\n", &params->t);
+
+  free(line);
   fclose(fp);
 
-  return 1;
+  return BN_SUCCESS;
 
   err:
-  free(p_digits);
-  free(q_digits);
-  free(g_digits);
-  fclose(fp);
-
-  return 0;
-}
-
-
-void group_free(group_t group) {
-  BN_free(group.p);
-  BN_free(group.q);
-  BN_free(group.g);
+  return BN_FAILURE;
 }
 
 
@@ -294,21 +281,18 @@ int signature_load(signature_t* sign, const char* filename) {
 
 
 int generate(const char params_filename[], const char key_filename[]) {
-  group_t group = group_new();
-  if (group_load(&group, params_filename) != 1) return EXIT_FAILURE;
+  params_t params;
+  if (params_load(&params, params_filename) != 1) return EXIT_FAILURE;
 
-  size_t t = 2;
-  size_t n = 5;
-
-  bool qual[n];
-  for (size_t i = 0; i < n; i++)
+  bool qual[params.n];
+  for (size_t i = 0; i < params.n; i++)
     qual[i] = true;
 
   size_t index;
-  initialize(&index, n, true, qual);
+  initialize(&index, params.n, true, qual);
 
   private_key_t pk;
-  if (jf_dkg(group, t, n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
+  if (jf_dkg(params.group, params.t, params.n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
 
   if (priv_key_save(pk, key_filename) == BN_FAILURE) return EXIT_FAILURE;
 
