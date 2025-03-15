@@ -31,7 +31,7 @@ typedef struct params_t {
 } params_t;
 
 
-int params_load(params_t* params, const char* filename) {
+static int params_load(params_t* params, const char* filename) {
   FILE* fp = fopen(filename, "r");
   if (fp == NULL) goto err;
 
@@ -67,7 +67,7 @@ int params_load(params_t* params, const char* filename) {
 }
 
 
-int priv_key_save(private_key_t pk, const char* filename) {
+static int priv_key_save(private_key_t pk, const char* filename) {
   FILE* fp = fopen(filename, "w");
   if (fp == NULL) goto err;
 
@@ -107,7 +107,7 @@ int priv_key_save(private_key_t pk, const char* filename) {
 }
 
 
-int priv_key_load(private_key_t* pk, const char* filename) {
+static int priv_key_load(private_key_t* pk, const char* filename) {
   FILE* fp = fopen(filename, "r");
   if (fp == NULL) goto err;
 
@@ -171,7 +171,7 @@ int priv_key_load(private_key_t* pk, const char* filename) {
 }
 
 
-int pub_key_save(private_key_t pk, const char* filename) {
+static int pub_key_save(private_key_t pk, const char* filename) {
   FILE* fp = fopen(filename, "w");
   if (fp == NULL) goto err;
 
@@ -198,7 +198,7 @@ int pub_key_save(private_key_t pk, const char* filename) {
 }
 
 
-int pub_key_load(public_key_t* pk, const char* filename) {
+static int pub_key_load(public_key_t* pk, const char* filename) {
   FILE* fp = fopen(filename, "r");
   if (fp == NULL) goto err;
 
@@ -240,7 +240,7 @@ int pub_key_load(public_key_t* pk, const char* filename) {
 }
 
 
-int signature_save(signature_t sign, const char* filename) {
+static int signature_save(signature_t sign, const char* filename) {
   FILE* fp = fopen(filename, "w");
   if (fp == NULL) goto err;
 
@@ -257,7 +257,7 @@ int signature_save(signature_t sign, const char* filename) {
 }
 
 
-int signature_load(signature_t* sign, const char* filename) {
+static int signature_load(signature_t* sign, const char* filename) {
   FILE* fp = fopen(filename, "r");
   if (fp == NULL) goto err;
 
@@ -280,7 +280,7 @@ int signature_load(signature_t* sign, const char* filename) {
 }
 
 
-unsigned char* file_read(const char filename[], size_t* numbytes) {
+static unsigned char* file_read(const char filename[], size_t* numbytes) {
   FILE* fp = fopen(filename, "r");
   if (fp == NULL) return NULL;
 
@@ -294,7 +294,6 @@ unsigned char* file_read(const char filename[], size_t* numbytes) {
     return NULL;
   }
 
-  
   fread(buff, sizeof(unsigned char), *numbytes, fp);
   fclose(fp);
 
@@ -302,7 +301,7 @@ unsigned char* file_read(const char filename[], size_t* numbytes) {
 }
 
 
-int generate(const char params_filename[], const char key_filename[]) {
+static int generate(const char params_filename[], const char key_filename[]) {
   params_t params;
   if (params_load(&params, params_filename) != 1) return EXIT_FAILURE;
 
@@ -327,7 +326,7 @@ int generate(const char params_filename[], const char key_filename[]) {
 }
 
 
-int sign(const char key_filename[], const char signature_filename[], const char message_filename[]) {
+static int sign(const char key_filename[], const char signature_filename[], const char message_filename[]) {
   private_key_t pk;
   if (priv_key_load(&pk, key_filename) == BN_FAILURE) return EXIT_FAILURE;
 
@@ -356,7 +355,7 @@ int sign(const char key_filename[], const char signature_filename[], const char 
 }
 
 
-int verify(const char key_filename[], const char signature_filename[], const char message_filename[]) {
+static int verify(const char key_filename[], const char signature_filename[], const char message_filename[]) {
   public_key_t pub_key;
   if (pub_key_load(&pub_key, key_filename) == BN_FAILURE) return EXIT_FAILURE;
 
