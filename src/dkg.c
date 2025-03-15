@@ -515,3 +515,215 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
 
   return BN_FAILURE;
 }
+
+
+/* Functions for EC type */
+
+static int ec_verify_equality(bool* equal, ec_group_t group, size_t t, EC_POINT* A[t+1], BIGNUM* s, size_t j) {
+  BN_CTX* ctx = BN_CTX_new();
+  BIGNUM* BN_j = BN_new();
+  EC_POINT* LHS = EC_POINT_new(group.real_group);
+  EC_POINT* RHS = EC_POINT_new(group.real_group);
+  BIGNUM* exponent = BN_new();
+  EC_POINT* power = EC_POINT_new(group.real_group);
+
+  if (size2bn(BN_j, j+1) != BN_SUCCESS) goto err;
+
+  /* Verfify equality (3) and broadcast any complaints. */
+  /* LHS = g ^ s_j mod p */
+  if (EC_POINT_mul(group.real_group, LHS, s, NULL, NULL, ctx) != BN_SUCCESS) goto err;
+
+  if (EC_POINT_set_to_infinity(group.real_group, RHS) != BN_SUCCESS) goto err;
+  if (BN_one(exponent) != BN_SUCCESS) goto err;
+  for (size_t k = 0; k <= t; k++) {
+    /* Consecutive multiplication of (A_k)^(j^k) terms */
+    /* power = (A_k)^(j^k) */
+    if (EC_point_mul(group.real_group, power, NULL, A[k], exponent, ctx) != BN_SUCCESS) goto err;
+    /* RHS *= power */
+    if (EC_POINT_add(group.real_group, RHS, RHS, power, ctx) != BN_SUCCESS) goto err;
+
+    /* exponent *= j */
+    if (BN_mod_mul(exponent, exponent, BN_j, group.q, ctx) != BN_SUCCESS) goto err;
+  }
+
+  /* Check equality (3) LHS=RHS. */
+  *equal = EC_POINT_cmp(group.real_group, LHS, RHS, ctx) == 0;
+
+  BN_CTX_free(ctx);
+  BN_free(BN_j);
+  EC_POINT_clear_free(LHS);
+  EC_POINT_clear_free(RHS);
+  EC_POINT_clear_free(power);
+  BN_free(exponent);
+
+  return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+  BN_free(BN_j);
+  EC_POINT_clear_free(LHS);
+  EC_POINT_clear_free(RHS);
+  EC_POINT_clear_free(power);
+  BN_free(exponent);
+
+  return BN_FAILURE;
+}
+
+
+static int ec_computation1(ec_group_t group, size_t t, size_t n, bool qual[n], EC_POINT* A[t+1], BIGNUM* s[n], BIGNUM* z) {
+  BIGNUM** poly = poly_alloc(t);
+  EC_POINT* A_k = EC_POINT_new(group.real_group);
+  BN_CTX* ctx = BN_CTX_new();
+  BIGNUM* s_j = BN_new();
+  BIGNUM* BN_j = BN_new();
+
+  if (poly == NULL) goto err;
+  if (A_k == NULL) goto err;
+  if (ctx == NULL) goto err;
+  if (s_j == NULL) goto err;
+  if (BN_j == NULL) goto err;
+
+  poly_rand(poly, t, group.q);
+
+  if (BN_copy(z, poly[0]) == NULL) goto err;
+
+  /* Compute A_ik */
+  for (size_t k = 0; k <= t; k++) {
+    /* A_ik = g ^ a_ik mod p */
+    if (EC_POINT_mul(group.real_group, A_k, poly[k], NULL, NULL, ctx) != BN_SUCCESS) goto err;
+    /* Broadcast A_ik */
+    if (EC_POINT_copy(A[k], A_k) == BN_SUCCESS) goto err;
+  }
+
+  /* Compute s_ij */
+  for (size_t j = 0; j < n; j++) {
+    if (!qual[j]) continue;
+
+    /* s_ij = f_i(j) mod q */
+    if (size2bn(BN_j, j+1) != BN_SUCCESS) goto err;
+    if (horner(s_j, poly, t, BN_j, group.q) != BN_SUCCESS) goto err;
+    /* Send s_ij secretly */
+    if (BN_copy(s[j], s_j) == NULL) goto err;
+  }
+
+  poly_free(poly, t);
+  BN_CTX_free(ctx);
+  EC_POINT_clear_free(A_k);
+  BN_free(BN_j);
+  BN_free(s_j);
+
+  return BN_SUCCESS;
+
+  err:
+  poly_free(poly, t);
+  BN_CTX_free(ctx);
+  EC_POINT_clear_free(A_k);
+  BN_free(BN_j);
+  BN_free(s_j);
+
+  return BN_FAILURE;
+}
+
+
+static int ec_computation2(ec_group_t group, size_t t, size_t n, bool qual[n], EC_POINT* A[n][t+1], BIGNUM* s[n], size_t j, bool complaints[n]) {
+  if (!qual[j]) goto err;
+
+  for (size_t i = 0; i < n; i++) {
+    complaints[i] = false;
+
+    if (!qual[i]) continue;
+
+    bool equal;
+    if (ec_verify_equality(&equal, group, t, A[i], s[i], j) == BN_FAILURE) goto err;
+
+    complaints[i] = !equal;
+  }
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
+}
+
+
+static int ec_computation3(ec_group_t group, size_t n, bool complaints[n], BIGNUM* s[n], BIGNUM* reveals[n]) {
+  for (size_t j = 0; j < n; j++) {
+    if (complaints[j]) {
+      /* Reveal s_ij */
+      if (rand() % HONESTY_FACTOR != 0) {
+        /* Honest */
+        reveals[j] = BN_dup(s[j]);
+      } else {
+        /* Dishonest */
+        reveals[j] = randnum(group.q);
+      }
+      if (reveals[j] == NULL) goto err;
+    }
+  }
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
+}
+
+
+static int computation4(ec_group_t group, size_t t, size_t n, bool qual[n], EC_POINT* A[n][t+1], BIGNUM* s[n], bool complaints[n][n], BIGNUM* reveals[n][n], size_t j, bool qual_prime[n], EC_POINT* pub_val[t+1], BIGNUM* share) {
+  BN_CTX* ctx = BN_CTX_new();
+
+  if (ctx == NULL) goto err;
+
+  /* Compute the set QUAL */
+  for (size_t i = 0; i < n; i++)
+    qual_prime[i] = qual[i];
+  for (size_t i = 0; i < n; i++) {
+    if (!qual_prime[i]) continue;
+
+    for (size_t j = 0; j < n; j++) {
+      if (complaints[i][j]) {
+        if (reveals[i][j] == NULL) {
+          /* disqual */
+          qual_prime[i] = false;
+          break;
+        }
+
+        bool equal;
+        if (ec_verify_equality(&equal, group, t, A[i], reveals[i][j], j) == BN_FAILURE) goto err;
+
+        if (!equal) {
+          /* disqual */
+          qual_prime[i] = false;
+          break;
+        }
+      }
+    }
+  }
+
+  /* Compute public A_k values. */
+  for (size_t k = 0; k <= t; k++) {
+    if (BN_one(pub_val[k]) != BN_SUCCESS) goto err;
+    if (EC_POINT_set_to_infinity(group.real_group, pub_val[k]) != BN_SUCCESS) goto err;
+    for (size_t i = 0; i < n; i++) {
+      if (qual_prime[i]) {
+        if(EC_POINT_add(group.real_group, pub_val[k], pub_val[k], A[i][k], ctx) != BN_SUCCESS) goto err;
+      }
+    }
+  }
+
+  /* Compute private share of the secret. */
+  BN_zero(share);
+  for (size_t i = 0; i < n; i++) {
+    if (qual_prime[i]) {
+      if(BN_mod_add(share, share, complaints[i][j] ? reveals[i][j] : s[i], group.q, ctx) != BN_SUCCESS) goto err;
+    }
+  }
+
+  BN_CTX_free(ctx);
+
+  return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+
+  return BN_FAILURE;
+}

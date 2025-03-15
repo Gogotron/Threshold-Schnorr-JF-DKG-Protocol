@@ -4,6 +4,7 @@
 #include <unistd.h>
 
 #include <openssl/bn.h>
+#include <openssl/ec.h>
 #include <openssl/evp.h>
 
 #include "dkg.h"
@@ -293,3 +294,32 @@ int schnorr_verify(public_key_t pk, const unsigned char* message, size_t message
 
   return BN_FAILURE;
 }
+
+
+/* Functions for EC type */
+
+static int ec_verify_equality(const EC_GROUP* group, BIGNUM* s_i, EC_POINT* y_i, BIGNUM* r_i, BIGNUM* c, bool* equal) {
+  BN_CTX* ctx = BN_CTX_new();
+  EC_POINT* LHS = EC_POINT_new(group);
+  EC_POINT* RHS = EC_POINT_new(group);
+
+  if (EC_POINT_mul(group, LHS, s_i, NULL, NULL, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_mul(group, RHS, NULL, y_i, c, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_add(group, LHS, LHS, r_i, ctx) != BN_SUCCESS) goto err;
+
+  *equal = EC_POINT_cmp(group, LHS, RHS, ctx) == 0;
+
+  BN_CTX_free(ctx);
+  EC_POINT_clear_free(LHS);
+  EC_POINT_clear_free(RHS);
+
+  return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+  EC_POINT_clear_free(LHS);
+  EC_POINT_clear_free(RHS);
+
+  return BN_FAILURE;
+}
+
