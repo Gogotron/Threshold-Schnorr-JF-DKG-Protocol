@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <unistd.h>
 
+#include <err.h>
 #include <openssl/bn.h>
 #include <openssl/evp.h>
 
@@ -14,6 +15,8 @@
 #define BN_SUCCESS 1
 #define BN_FAILURE 0
 #define SIGN_FAILURE -1
+
+#define NOT_IMPLEMENTED() {err(EXIT_FAILURE, "not implemented");}
 
 
 static int hash(const unsigned char* message, size_t message_len, BIGNUM* num, BIGNUM** ret) {
@@ -263,6 +266,11 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
 }
 
 
+int ec_schnorr_sign(ec_private_key_t pk, const unsigned char* message, size_t message_len, signature_t* signature) {
+  NOT_IMPLEMENTED()
+}
+
+
 int schnorr_verify(public_key_t pk, const unsigned char* message, size_t message_len, signature_t sign, bool* valid) {
   BN_CTX* ctx = BN_CTX_new();
   BIGNUM* r = BN_new();
@@ -292,4 +300,9 @@ int schnorr_verify(public_key_t pk, const unsigned char* message, size_t message
   BN_free(y_inv_c);
 
   return BN_FAILURE;
+}
+
+
+int ec_schnorr_verify(ec_public_key_t pk, const unsigned char* message, size_t message_len, signature_t sign, bool* valid) {
+  NOT_IMPLEMENTED()
 }

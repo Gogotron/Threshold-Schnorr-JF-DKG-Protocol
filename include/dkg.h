@@ -17,4 +17,7 @@ BIGNUM* randnum(BIGNUM* p);
 
 int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, private_key_t* pk);
 
+
+int ec_jf_dkg(ec_group_t group, size_t t, size_t n, bool qual[n], size_t index, ec_private_key_t* pk);
+
 #endif /* DKG_H */

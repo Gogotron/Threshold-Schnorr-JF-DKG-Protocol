@@ -33,6 +33,13 @@ typedef struct params_t {
 } params_t;
 
 
+typedef struct ec_params_t {
+  size_t n;
+  size_t t;
+  ec_group_t group;
+} ec_params_t;
+
+
 static int params_load(params_t* params, const char* filename) {
   FILE* fp = fopen(filename, "r");
   if (fp == NULL) goto err;
@@ -66,6 +73,11 @@ static int params_load(params_t* params, const char* filename) {
 
   err:
   return BN_FAILURE;
+}
+
+
+static int ec_params_load(ec_params_t* params, const char* filename) {
+  NOT_IMPLEMENTED()
 }
 
 
@@ -106,6 +118,11 @@ static int priv_key_save(private_key_t pk, const char* filename) {
 
   err:
   return BN_FAILURE;
+}
+
+
+static int ec_priv_key_save(ec_private_key_t pk, const char* filename) {
+  NOT_IMPLEMENTED()
 }
 
 
@@ -173,6 +190,11 @@ static int priv_key_load(private_key_t* pk, const char* filename) {
 }
 
 
+static int ec_priv_key_load(ec_private_key_t* pk, const char* filename) {
+  NOT_IMPLEMENTED()
+}
+
+
 static int pub_key_save(private_key_t pk, const char* filename) {
   FILE* fp = fopen(filename, "w");
   if (fp == NULL) goto err;
@@ -197,6 +219,11 @@ static int pub_key_save(private_key_t pk, const char* filename) {
 
   err:
   return BN_FAILURE;
+}
+
+
+static int ec_pub_key_save(ec_private_key_t pk, const char* filename) {
+  NOT_IMPLEMENTED()
 }
 
 
@@ -239,6 +266,11 @@ static int pub_key_load(public_key_t* pk, const char* filename) {
 
   err:
   return BN_FAILURE;
+}
+
+
+static int ec_pub_key_load(ec_public_key_t* pk, const char* filename) {
+  NOT_IMPLEMENTED()
 }
 
 
@@ -370,6 +402,83 @@ static int verify(const char key_filename[], const char signature_filename[], co
 
   bool valid;
   if(schnorr_verify(pub_key, message, message_len, signature, &valid) != BN_SUCCESS) return EXIT_FAILURE;
+
+  if (valid)
+    printf("Signature is valid!\n");
+  else
+    printf("Signature is NOT valid!\n");
+
+  return EXIT_SUCCESS;
+}
+
+
+static int ec_generate(const char params_filename[], const char key_filename[]) {
+  ec_params_t params;
+  if (ec_params_load(&params, params_filename) != 1) return EXIT_FAILURE;
+
+  bool qual[params.n];
+  for (size_t i = 0; i < params.n; i++)
+    qual[i] = true;
+
+  size_t index;
+  initialize(FF, &index, params.n, true, qual, NULL);
+
+  ec_private_key_t pk;
+  if (ec_jf_dkg(params.group, params.t, params.n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
+
+  if (ec_priv_key_save(pk, key_filename) == BN_FAILURE) return EXIT_FAILURE;
+
+  size_t len = strlen(key_filename) + 4 + 1;
+  char pub_key_filename[len];
+  snprintf(pub_key_filename, len, "%s.pub", key_filename);
+  if (ec_pub_key_save(pk, pub_key_filename) == BN_FAILURE) return EXIT_FAILURE;
+
+  return EXIT_SUCCESS;
+}
+
+
+static int ec_sign(const char key_filename[], const char signature_filename[], const char message_filename[]) {
+  ec_private_key_t pk;
+  if (ec_priv_key_load(&pk, key_filename) == BN_FAILURE) return EXIT_FAILURE;
+
+  if (!pk.qual[pk.index]) return EXIT_FAILURE;
+
+  size_t message_len;
+  unsigned char* message = file_read(message_filename, &message_len);
+  if (message == NULL) return EXIT_FAILURE;
+
+  initialize(FF, &pk.index, pk.n, false, pk.qual, NULL);
+
+  signature_t signature;
+  int ret = ec_schnorr_sign(pk, message, message_len, &signature);
+  if (ret == BN_FAILURE) return EXIT_FAILURE;
+  if (ret == SIGN_FAILURE) return EXIT_SUCCESS;
+
+  printf("Signature: ");
+  BN_print_fp(stdout, signature.c);
+  printf(", ");
+  BN_print_fp(stdout, signature.s);
+  printf("\n");
+
+  if (signature_save(signature, signature_filename) != BN_SUCCESS) return EXIT_FAILURE;
+
+  return EXIT_SUCCESS;
+}
+
+
+static int ec_verify(const char key_filename[], const char signature_filename[], const char message_filename[]) {
+  ec_public_key_t pub_key;
+  if (ec_pub_key_load(&pub_key, key_filename) == BN_FAILURE) return EXIT_FAILURE;
+
+  size_t message_len;
+  unsigned char* message = file_read(message_filename, &message_len);
+  if (message == NULL) return EXIT_FAILURE;
+
+  signature_t signature;
+  signature_load(&signature, signature_filename);
+
+  bool valid;
+  if(ec_schnorr_verify(pub_key, message, message_len, signature, &valid) != BN_SUCCESS) return EXIT_FAILURE;
 
   if (valid)
     printf("Signature is valid!\n");

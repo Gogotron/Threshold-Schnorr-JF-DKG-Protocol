@@ -3,12 +3,16 @@
 #include <stdio.h>
 #include <unistd.h>
 
+#include <err.h>
+
 #include "network.h"
 #include "poly.h"
 
 
 #define BN_SUCCESS 1
 #define BN_FAILURE 0
+
+#define NOT_IMPLEMENTED() {err(EXIT_FAILURE, "not implemented");}
 
 
 
@@ -514,4 +518,9 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
   }
 
   return BN_FAILURE;
+}
+
+
+int ec_jf_dkg(ec_group_t group, size_t t, size_t n, bool qual[n], size_t index, ec_private_key_t* pk) {
+  NOT_IMPLEMENTED()
 }
