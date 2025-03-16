@@ -5,6 +5,7 @@
 
 #include <err.h>
 #include <openssl/bn.h>
+#include <openssl/ec.h>
 #include <openssl/evp.h>
 
 #include "dkg.h"
@@ -78,14 +79,14 @@ static int verify_equality(group_t group, BIGNUM* s_i, BIGNUM* y_i, BIGNUM* r_i,
 
 static int ec_verify_equality(ec_group_t group, BIGNUM* s_i, EC_POINT* y_i, EC_POINT* r_i, BIGNUM* c, bool* equal) {
   BN_CTX* ctx = BN_CTX_new();
-  EC_POINT* LHS = EC_POINT_new(group.group);
-  EC_POINT* RHS = EC_POINT_new(group.group);
+  EC_POINT* LHS = EC_POINT_new(group.real_group);
+  EC_POINT* RHS = EC_POINT_new(group.real_group);
 
-  if (EC_POINT_mul(group.group, LHS, s_i, NULL, NULL, ctx) != BN_SUCCESS) goto err;
-  if (EC_POINT_mul(group.group, RHS, NULL, y_i, c, ctx) != BN_SUCCESS) goto err;
-  if (EC_POINT_add(group.group, RHS, RHS, r_i, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_mul(group.real_group, LHS, s_i, NULL, NULL, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_mul(group.real_group, RHS, NULL, y_i, c, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_add(group.real_group, RHS, RHS, r_i, ctx) != BN_SUCCESS) goto err;
 
-  *equal = EC_POINT_cmp(group.group, LHS, RHS, ctx) == 0;
+  *equal = EC_POINT_cmp(group.real_group, LHS, RHS, ctx) == 0;
 
   BN_CTX_free(ctx);
   EC_POINT_free(LHS);
@@ -321,7 +322,7 @@ int ec_schnorr_sign(ec_private_key_t pk, const unsigned char* message, size_t me
 
   BIGNUM* c = BN_new();
 
-  size_t r_buff_len = EC_POINT_point2buf(pk.group.group, pk_prime.y, POINT_CONVERSION_COMPRESSED, &r_buff, ctx);
+  size_t r_buff_len = EC_POINT_point2buf(pk.group.real_group, pk_prime.y, POINT_CONVERSION_COMPRESSED, &r_buff, ctx);
   if (r_buff == NULL) goto err;
   if (hash(message, message_len, r_buff, r_buff_len, &c) != BN_SUCCESS) goto err;
 
@@ -535,22 +536,22 @@ int schnorr_verify(public_key_t pk, const unsigned char* message, size_t message
 
 int ec_schnorr_verify(ec_public_key_t pk, const unsigned char* message, size_t message_len, signature_t sign, bool* valid) {
   BN_CTX* ctx = BN_CTX_new();
-  EC_POINT* r = EC_POINT_new(pk.group.group);
-  EC_POINT* y_inv_c = EC_POINT_new(pk.group.group);
+  EC_POINT* r = EC_POINT_new(pk.group.real_group);
+  EC_POINT* y_inv_c = EC_POINT_new(pk.group.real_group);
   unsigned char* r_buff = NULL;
 
   /* Using the special functionality of EC_POINT_mul, this can be reduced to
    * r = g*s + y*(-c) */
-  if (EC_POINT_mul(pk.group.group, r, sign.s, NULL, NULL, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_mul(pk.group.real_group, r, sign.s, NULL, NULL, ctx) != BN_SUCCESS) goto err;
 
-  if (EC_POINT_mul(pk.group.group, y_inv_c, NULL, pk.y, sign.c, ctx) != BN_SUCCESS) goto err;
-  if (EC_POINT_invert(pk.group.group, y_inv_c, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_mul(pk.group.real_group, y_inv_c, NULL, pk.y, sign.c, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_invert(pk.group.real_group, y_inv_c, ctx) != BN_SUCCESS) goto err;
 
-  if (EC_POINT_add(pk.group.group, r, r, y_inv_c, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_add(pk.group.real_group, r, r, y_inv_c, ctx) != BN_SUCCESS) goto err;
 
   BIGNUM* c = BN_new();
 
-  size_t r_buff_len = EC_POINT_point2buf(pk.group.group, r, POINT_CONVERSION_COMPRESSED, &r_buff, ctx);
+  size_t r_buff_len = EC_POINT_point2buf(pk.group.real_group, r, POINT_CONVERSION_COMPRESSED, &r_buff, ctx);
   if (r_buff == NULL) goto err;
   if (hash(message, message_len, r_buff, r_buff_len, &c) != BN_SUCCESS) goto err;
 

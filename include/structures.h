@@ -15,9 +15,9 @@ typedef struct group_t {
 
 
 typedef struct ec_group_t {
-  EC_GROUP* group;
+  EC_GROUP* real_group;
   BIGNUM* q;
-  BIGNUM* g;
+  EC_POINT* g;
 } ec_group_t;
 
 
