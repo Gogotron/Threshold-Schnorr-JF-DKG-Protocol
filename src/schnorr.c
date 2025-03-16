@@ -19,17 +19,15 @@
 #define NOT_IMPLEMENTED() {err(EXIT_FAILURE, "not implemented");}
 
 
-static int hash(const unsigned char* message, size_t message_len, BIGNUM* num, BIGNUM** ret) {
+static int hash(const unsigned char* message, size_t message_len, unsigned char* nonce, size_t nonce_len, BIGNUM** ret) {
   EVP_MD_CTX* mdctx = NULL;
   unsigned char* digest = NULL;
-  unsigned char num_bits[BN_num_bytes(num)];
 
   mdctx = EVP_MD_CTX_new();
   if (mdctx == NULL) goto err;
   if (EVP_DigestInit_ex(mdctx, EVP_sha512(), NULL) != BN_SUCCESS) goto err;
 
-  size_t num_bits_len = BN_bn2bin(num, num_bits);
-  if (EVP_DigestUpdate(mdctx, num_bits, num_bits_len) != BN_SUCCESS) goto err;
+  if (EVP_DigestUpdate(mdctx, nonce, nonce_len) != BN_SUCCESS) goto err;
   if (EVP_DigestUpdate(mdctx, message, message_len) != BN_SUCCESS) goto err;
 
   digest = (unsigned char *) OPENSSL_malloc(EVP_MD_size(EVP_sha512()));
@@ -49,11 +47,6 @@ static int hash(const unsigned char* message, size_t message_len, BIGNUM* num, B
   OPENSSL_free(digest);
 
   return BN_FAILURE;
-}
-
-
-static int ec_hash(const unsigned char* message, size_t message_len, EC_POINT* num, BIGNUM** ret) {
-  NOT_IMPLEMENTED()
 }
 
 
@@ -129,7 +122,12 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
   sleep(1);
 
   BIGNUM* c = BN_new();
-  if (hash(message, message_len, pk_prime.y, &c) != BN_SUCCESS) goto err;
+
+  {
+  unsigned char num_bits[BN_num_bytes(pk_prime.y)];
+  size_t num_bits_len = BN_bn2bin(pk_prime.y, num_bits);
+  if (hash(message, message_len, num_bits, num_bits_len, &c) != BN_SUCCESS) goto err;
+  }
 
   BN_CTX* ctx = BN_CTX_new();
 
@@ -302,11 +300,15 @@ int ec_schnorr_sign(ec_private_key_t pk, const unsigned char* message, size_t me
   BIGNUM* s[pk.n];
   bool qual[pk.n];
 
+  unsigned char* r_buff = NULL;
+
   BIGNUM* z_s[pk.n][pk.n];
   BIGNUM* u_s[pk.n][pk.n];
 
   BIGNUM* z[pk.n];
   BIGNUM* u[pk.n];
+
+  BN_CTX* ctx = BN_CTX_new();
 
   for (size_t i = 0; i < pk.n; i++)
     s[i] = NULL;
@@ -318,9 +320,10 @@ int ec_schnorr_sign(ec_private_key_t pk, const unsigned char* message, size_t me
   sleep(1);
 
   BIGNUM* c = BN_new();
-  if (ec_hash(message, message_len, pk_prime.y, &c) != BN_SUCCESS) goto err;
 
-  BN_CTX* ctx = BN_CTX_new();
+  size_t r_buff_len = EC_POINT_point2buf(pk.group.group, pk_prime.y, POINT_CONVERSION_COMPRESSED, &r_buff, ctx);
+  if (r_buff == NULL) goto err;
+  if (hash(message, message_len, r_buff, r_buff_len, &c) != BN_SUCCESS) goto err;
 
   BIGNUM* s_i = BN_new();
   BN_mod_mul(s_i, c, pk.z_i, pk.group.q, ctx);
@@ -480,9 +483,15 @@ int ec_schnorr_sign(ec_private_key_t pk, const unsigned char* message, size_t me
 
   *signature = (signature_t) { c, sign };
 
+  BN_CTX_free(ctx);
+  OPENSSL_free(r_buff);
+
   return BN_SUCCESS;
 
   err:
+  BN_CTX_free(ctx);
+  OPENSSL_free(r_buff);
+
   return BN_FAILURE;
 }
 
@@ -500,7 +509,12 @@ int schnorr_verify(public_key_t pk, const unsigned char* message, size_t message
   if (BN_mod_mul(r, r, y_inv_c, pk.group.p, ctx) != BN_SUCCESS) goto err;
 
   BIGNUM* c = BN_new();
-  if (hash(message, message_len, r, &c) != BN_SUCCESS) goto err;
+
+  {
+  unsigned char num_bits[BN_num_bytes(r)];
+  size_t num_bits_len = BN_bn2bin(r, num_bits);
+  if (hash(message, message_len, num_bits, num_bits_len, &c) != BN_SUCCESS) goto err;
+  }
 
   *valid = BN_cmp(c, sign.c) == 0;
 
@@ -523,6 +537,7 @@ int ec_schnorr_verify(ec_public_key_t pk, const unsigned char* message, size_t m
   BN_CTX* ctx = BN_CTX_new();
   EC_POINT* r = EC_POINT_new(pk.group.group);
   EC_POINT* y_inv_c = EC_POINT_new(pk.group.group);
+  unsigned char* r_buff = NULL;
 
   /* Using the special functionality of EC_POINT_mul, this can be reduced to
    * r = g*s + y*(-c) */
@@ -534,13 +549,17 @@ int ec_schnorr_verify(ec_public_key_t pk, const unsigned char* message, size_t m
   if (EC_POINT_add(pk.group.group, r, r, y_inv_c, ctx) != BN_SUCCESS) goto err;
 
   BIGNUM* c = BN_new();
-  if (ec_hash(message, message_len, r, &c) != BN_SUCCESS) goto err;
+
+  size_t r_buff_len = EC_POINT_point2buf(pk.group.group, r, POINT_CONVERSION_COMPRESSED, &r_buff, ctx);
+  if (r_buff == NULL) goto err;
+  if (hash(message, message_len, r_buff, r_buff_len, &c) != BN_SUCCESS) goto err;
 
   *valid = BN_cmp(c, sign.c) == 0;
 
   BN_CTX_free(ctx);
   EC_POINT_free(r);
   EC_POINT_free(y_inv_c);
+  OPENSSL_free(r_buff);
 
   return BN_SUCCESS;
 
@@ -548,6 +567,7 @@ int ec_schnorr_verify(ec_public_key_t pk, const unsigned char* message, size_t m
   BN_CTX_free(ctx);
   EC_POINT_free(r);
   EC_POINT_free(y_inv_c);
+  OPENSSL_free(r_buff);
 
   return BN_FAILURE;
 }
