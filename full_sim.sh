@@ -1,6 +1,8 @@
 #!/usr/bin/sh
 rm -f key_* sign_*
 
+touch message.txt
+
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
 
