@@ -52,6 +52,11 @@ static int hash(const unsigned char* message, size_t message_len, BIGNUM* num, B
 }
 
 
+static int ec_hash(const unsigned char* message, size_t message_len, EC_POINT* num, BIGNUM** ret) {
+  NOT_IMPLEMENTED()
+}
+
+
 static int verify_equality(group_t group, BIGNUM* s_i, BIGNUM* y_i, BIGNUM* r_i, BIGNUM* c, bool* equal) {
   BN_CTX* ctx = BN_CTX_new();
   BIGNUM* LHS = BN_new();
@@ -331,5 +336,34 @@ int schnorr_verify(public_key_t pk, const unsigned char* message, size_t message
 
 
 int ec_schnorr_verify(ec_public_key_t pk, const unsigned char* message, size_t message_len, signature_t sign, bool* valid) {
-  NOT_IMPLEMENTED()
+  BN_CTX* ctx = BN_CTX_new();
+  EC_POINT* r = EC_POINT_new(pk.group.group);
+  EC_POINT* y_inv_c = EC_POINT_new(pk.group.group);
+
+  /* Using the special functionality of EC_POINT_mul, this can be reduced to
+   * r = g*s + y*(-c) */
+  if (EC_POINT_mul(pk.group.group, r, sign.s, NULL, NULL, ctx) != BN_SUCCESS) goto err;
+
+  if (EC_POINT_mul(pk.group.group, y_inv_c, NULL, pk.y, sign.c, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_invert(pk.group.group, y_inv_c, ctx) != BN_SUCCESS) goto err;
+
+  if (EC_POINT_add(pk.group.group, r, r, y_inv_c, ctx) != BN_SUCCESS) goto err;
+
+  BIGNUM* c = BN_new();
+  if (ec_hash(message, message_len, r, &c) != BN_SUCCESS) goto err;
+
+  *valid = BN_cmp(c, sign.c) == 0;
+
+  BN_CTX_free(ctx);
+  EC_POINT_free(r);
+  EC_POINT_free(y_inv_c);
+
+  return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+  EC_POINT_free(r);
+  EC_POINT_free(y_inv_c);
+
+  return BN_FAILURE;
 }
