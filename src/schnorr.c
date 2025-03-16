@@ -299,7 +299,191 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
 
 
 int ec_schnorr_sign(ec_private_key_t pk, const unsigned char* message, size_t message_len, signature_t* signature) {
-  NOT_IMPLEMENTED()
+  BIGNUM* s[pk.n];
+  bool qual[pk.n];
+
+  BIGNUM* z_s[pk.n][pk.n];
+  BIGNUM* u_s[pk.n][pk.n];
+
+  BIGNUM* z[pk.n];
+  BIGNUM* u[pk.n];
+
+  for (size_t i = 0; i < pk.n; i++)
+    s[i] = NULL;
+
+  ec_private_key_t pk_prime; /* r_i, u_i, r */
+  if (ec_jf_dkg(pk.group, pk.t, pk.n, pk.qual, pk.index, &pk_prime) == BN_FAILURE) goto err;
+  if (!pk_prime.qual[pk.index]) return SIGN_FAILURE;
+
+  sleep(1);
+
+  BIGNUM* c = BN_new();
+  if (ec_hash(message, message_len, pk_prime.y, &c) != BN_SUCCESS) goto err;
+
+  BN_CTX* ctx = BN_CTX_new();
+
+  BIGNUM* s_i = BN_new();
+  BN_mod_mul(s_i, c, pk.z_i, pk.group.q, ctx);
+  BN_mod_add(s_i, pk_prime.z_i, s_i, pk.group.q, ctx);
+
+  if (rand() % HONESTY_FACTOR != 0) {
+    if (send_pub((data_t) { SHARE, pk.index, 0, s_i }) != SEND_SUCCESS) goto err;
+  } else {
+    if (send_pub((data_t) { SHARE, pk.index, 0, randnum(pk.group.q) }) != SEND_SUCCESS) goto err;
+  }
+
+  /* Ensure everyone has finished broadcasting. */
+  sleep(1);
+
+  for (size_t i = 0; i < pk.n; i++) {
+    if (!pk_prime.qual[i]) continue;
+    data_t data;
+    while (receive_pub(&data) == RECEIVE_END);  /* check error values */
+    if (data.type != SHARE) goto err;
+    s[data.x] = data.n;
+  }
+
+  /* Ensure everyone has finished reading. */
+  sleep(1);
+
+  for (size_t i = 0; i < pk.n; i++)
+    qual[i] = false;
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk_prime.qual[i]) continue;
+    bool equal;
+    if (ec_verify_equality(pk.group, s[i], pk.y_shares[i], pk_prime.y_shares[i], c, &equal) != BN_SUCCESS) goto err;
+    qual[i] = equal;
+  }
+
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk.qual[i]) continue;
+    /* QUAL */
+    if (pk_prime.qual[i]) continue;
+    /* QUAL \ QUAL' */
+    if (!(pk.qual[i] && !pk_prime.qual[i])) goto err;
+    send_pub((data_t) { REVEAL, i, pk.index, pk.s_j[i] });
+  }
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk_prime.qual[i]) continue;
+    /* QUAL' */
+    if (qual[i]) continue;
+    /* QUAL' \ QUAL'' */
+    if (!(pk_prime.qual[i] && !qual[i])) goto err;
+    send_pub((data_t) { REVEAL, i, pk.index, pk.s_j[i] });
+    send_pub((data_t) { REVEAL, i, pk.index, pk_prime.s_j[i] });
+  }
+
+  /* Ensure everyone has finished broadcasting. */
+  sleep(1);
+
+  for (size_t i = 0 ; i < pk.n; i++) {
+    z[i] = NULL;
+    u[i] = NULL;
+    for (size_t j = 0 ; j < pk.n; j++) {
+      z_s[i][j] = NULL;
+      u_s[i][j] = NULL;
+    }
+  }
+
+  data_t data;
+  while (receive_pub(&data) == RECEIVE_SUCCESS) {
+    /* check error values */
+    if (data.type != REVEAL) goto err;
+
+    if (z_s[data.x][data.y] == NULL)
+      z_s[data.x][data.y] = data.n;
+    else
+      u_s[data.x][data.y] = data.n;
+  }
+
+  /* Ensure everyone has finished reading. */
+  sleep(1);
+
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk.qual[i]) continue;
+    if (qual[i]) continue;
+    /* QUAL \ QUAL'' */
+
+    size_t count = 0;
+    for (size_t j = 0 ; j < pk.n; j++)
+      if (z_s[i][j] != NULL)
+        count++;
+    if (count <= pk.t) return SIGN_FAILURE; /* cannot reconstruct */
+
+    z[i] = BN_new();
+    if (z[i] == NULL) goto err;
+    if (interpol(z[i], pk.n, z_s[i], pk.group.q) != BN_SUCCESS) goto err;
+
+    printf("z_%ld = ", i);
+    BN_print_fp(stdout, z[i]);
+    printf("\n");
+  }
+
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk_prime.qual[i]) continue;
+    if (qual[i]) continue;
+    /* QUAL' \ QUAL'' */
+
+    size_t count = 0;
+    for (size_t j = 0 ; j < pk.n; j++)
+      if (u_s[i][j] != NULL)
+        count++;
+    if (count <= pk.t) return SIGN_FAILURE; /* cannot reconstruct */
+
+    u[i] = BN_new();
+    if (u[i] == NULL) goto err;
+    if (interpol(u[i], pk.n, u_s[i], pk.group.q) != BN_SUCCESS) goto err;
+
+    printf("u_%ld = ", i);
+    BN_print_fp(stdout, u[i]);
+    printf("\n");
+  }
+
+  for (size_t i = 0 ; i < pk.n; i++) {
+    for (size_t j = 0 ; j < pk.n; j++) {
+      if (z_s[i][j] != NULL) {
+        printf("z_{%ld,%ld} = ", i, j);
+        BN_print_fp(stdout, z_s[i][j]);
+        printf("\n");
+      }
+      if (u_s[i][j] != NULL) {
+        printf("u_{%ld,%ld} = ", i, j);
+        BN_print_fp(stdout, u_s[i][j]);
+        printf("\n");
+      }
+    }
+  }
+
+  /* Final s_i */
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk.qual[i]) continue;
+    if (qual[i]) continue;
+    /* QUAL \ QUAL'' */
+
+    if (s[i] == NULL) {
+      s[i] = BN_new();
+      if (s[i] == NULL) goto err;
+    }
+
+    if(BN_mod_mul(s[i], c, z[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
+
+    if (pk_prime.qual[i])
+      /* QUAL' \ QUAL'' */
+      if (BN_mod_add(s[i], s[i], u[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
+  }
+
+  BIGNUM* sign = BN_new();
+  for (size_t i = 0 ; i < pk.n; i++) {
+    if (!pk.qual[i]) continue;
+    if (BN_mod_add(sign, sign, s[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
+  }
+
+  *signature = (signature_t) { c, sign };
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
 }
 
 
