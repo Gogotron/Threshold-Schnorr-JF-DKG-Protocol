@@ -398,7 +398,7 @@ static int verify(const char key_filename[], const char signature_filename[], co
   if (message == NULL) return EXIT_FAILURE;
 
   signature_t signature;
-  signature_load(&signature, signature_filename);
+  if (signature_load(&signature, signature_filename) != BN_SUCCESS) return EXIT_FAILURE;
 
   bool valid;
   if(schnorr_verify(pub_key, message, message_len, signature, &valid) != BN_SUCCESS) return EXIT_FAILURE;
@@ -475,7 +475,7 @@ static int ec_verify(const char key_filename[], const char signature_filename[],
   if (message == NULL) return EXIT_FAILURE;
 
   signature_t signature;
-  signature_load(&signature, signature_filename);
+  if (signature_load(&signature, signature_filename) != BN_SUCCESS) return EXIT_FAILURE;
 
   bool valid;
   if(ec_schnorr_verify(pub_key, message, message_len, signature, &valid) != BN_SUCCESS) return EXIT_FAILURE;
