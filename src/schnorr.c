@@ -51,6 +51,7 @@ static int hash(const unsigned char* message, size_t message_len, BIGNUM* num, B
   return BN_FAILURE;
 }
 
+
 static int verify_equality(group_t group, BIGNUM* s_i, BIGNUM* y_i, BIGNUM* r_i, BIGNUM* c, bool* equal) {
   BN_CTX* ctx = BN_CTX_new();
   BIGNUM* LHS = BN_new();
@@ -72,6 +73,32 @@ static int verify_equality(group_t group, BIGNUM* s_i, BIGNUM* y_i, BIGNUM* r_i,
   BN_CTX_free(ctx);
   BN_free(LHS);
   BN_free(RHS);
+
+  return BN_FAILURE;
+}
+
+
+static int ec_verify_equality(ec_group_t group, BIGNUM* s_i, EC_POINT* y_i, EC_POINT* r_i, BIGNUM* c, bool* equal) {
+  BN_CTX* ctx = BN_CTX_new();
+  EC_POINT* LHS = EC_POINT_new(group.group);
+  EC_POINT* RHS = EC_POINT_new(group.group);
+
+  if (EC_POINT_mul(group.group, LHS, s_i, NULL, NULL, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_mul(group.group, RHS, NULL, y_i, c, ctx) != BN_SUCCESS) goto err;
+  if (EC_POINT_add(group.group, RHS, RHS, r_i, ctx) != BN_SUCCESS) goto err;
+
+  *equal = EC_POINT_cmp(group.group, LHS, RHS, ctx) == 0;
+
+  BN_CTX_free(ctx);
+  EC_POINT_free(LHS);
+  EC_POINT_free(RHS);
+
+  return BN_SUCCESS;
+
+  err:
+  BN_CTX_free(ctx);
+  EC_POINT_free(LHS);
+  EC_POINT_free(RHS);
 
   return BN_FAILURE;
 }
