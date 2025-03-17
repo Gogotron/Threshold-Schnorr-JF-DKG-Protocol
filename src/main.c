@@ -77,7 +77,26 @@ static int params_load(params_t* params, const char* filename) {
 
 
 static int ec_params_load(ec_params_t* params, const char* filename) {
-  NOT_IMPLEMENTED()
+  BN_CTX* ctx = BN_CTX_new();
+
+  FILE* fp = fopen(filename, "r");
+  if (fp == NULL) goto err;
+
+  fscanf(fp, "%d\n", &params->group.nid);
+  params->group.real_group = EC_GROUP_new_by_curve_name(params->group.nid);
+  params->group.g = EC_GROUP_get0_generator(params->group.real_group);
+  EC_GROUP_get_order(params->group.real_group, params->group.q, ctx);
+
+  fscanf(fp, "%ld\n", &params->n);
+
+  fscanf(fp, "%ld\n", &params->t);
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
 }
 
 
@@ -122,7 +141,43 @@ static int priv_key_save(private_key_t pk, const char* filename) {
 
 
 static int ec_priv_key_save(ec_private_key_t pk, const char* filename) {
-  NOT_IMPLEMENTED()
+  BN_CTX* ctx = BN_CTX_new();
+
+  FILE* fp = fopen(filename, "w");
+  if (fp == NULL) goto err;
+
+  fprintf(fp, "%d\n", pk.group.nid);
+  fprintf(fp, "%ld\n", pk.n);
+  fprintf(fp, "%ld\n", pk.t);
+  {
+  char* buff = EC_POINT_point2hex(pk.group.real_group, pk.y, POINT_CONVERSION_COMPRESSED, ctx);
+  fprintf(fp, "%s\n", buff);
+  OPENSSL_free(buff);
+  }
+  for (size_t i = 0; i < pk.n; i++)
+    fprintf(fp, "%d ", pk.qual[i]);
+  fprintf(fp, "\n");
+  for (size_t i = 0; i < pk.n; i++)
+    if (pk.qual[i]) {
+      char* buff = EC_POINT_point2hex(pk.group.real_group, pk.y_shares[i], POINT_CONVERSION_COMPRESSED, ctx);
+      fprintf(fp, "%s\n", buff);
+      OPENSSL_free(buff);
+    }
+  fprintf(fp, "%ld\n", pk.index);
+  BN_print_fp(fp, pk.z_i);
+  fprintf(fp, "\n");
+  for (size_t i = 0; i < pk.n; i++)
+    if (pk.qual[i]) {
+      BN_print_fp(fp, pk.s_j[i]);
+      fprintf(fp, "\n");
+    }
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
 }
 
 
@@ -145,7 +200,6 @@ static int priv_key_load(private_key_t* pk, const char* filename) {
   BN_hex2bn(&pk->group.g, line);
 
   fscanf(fp, "%ld\n", &pk->n);
-
   fscanf(fp, "%ld\n", &pk->t);
 
   pk->y = BN_new();
@@ -191,7 +245,55 @@ static int priv_key_load(private_key_t* pk, const char* filename) {
 
 
 static int ec_priv_key_load(ec_private_key_t* pk, const char* filename) {
-  NOT_IMPLEMENTED()
+  BN_CTX* ctx = BN_CTX_new();
+  char line[4096];
+
+  FILE* fp = fopen(filename, "r");
+  if (fp == NULL) goto err;
+
+  fscanf(fp, "%d\n", &pk->group.nid);
+  pk->group.real_group = EC_GROUP_new_by_curve_name(pk->group.nid);
+  pk->group.g = EC_GROUP_get0_generator(pk->group.real_group);
+  EC_GROUP_get_order(pk->group.real_group, pk->group.q, ctx);
+
+  fscanf(fp, "%ld\n", &pk->n);
+  fscanf(fp, "%ld\n", &pk->t);
+
+  pk->qual = malloc(sizeof(bool) * pk->n);
+  for (size_t i = 0; i < pk->n; i++) {
+    int b_int;
+    fscanf(fp, "%d ", &b_int);
+    pk->qual[i] = b_int;
+  }
+
+  pk->y_shares = malloc(sizeof(BIGNUM*) * pk->n);
+  for (size_t i = 0; i < pk->n; i++)
+    if (pk->qual[i]) {
+      pk->y_shares[i] = EC_POINT_new(pk->group.real_group);
+      fgets(line, 4096, fp);
+      EC_POINT_hex2point(pk->group.real_group, line, pk->y_shares[i], ctx);
+    }
+
+  fscanf(fp, "%ld\n", &pk->index);
+
+  pk->z_i = BN_new();
+  fgets(line, 4096, fp);
+  BN_hex2bn(&pk->z_i, line);
+
+  pk->s_j = malloc(sizeof(BIGNUM*) * pk->n);
+  for (size_t i = 0; i < pk->n; i++)
+    if (pk->qual[i]) {
+      pk->s_j[i] = BN_new();
+      fgets(line, 4096, fp);
+      BN_hex2bn(&pk->s_j[i], line);
+    }
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
 }
 
 
