@@ -88,7 +88,6 @@ static int ec_params_load(ec_params_t* params, const char* filename) {
   EC_GROUP_get_order(params->group.real_group, params->group.q, ctx);
 
   fscanf(fp, "%ld\n", &params->n);
-
   fscanf(fp, "%ld\n", &params->t);
 
   fclose(fp);
@@ -259,6 +258,10 @@ static int ec_priv_key_load(ec_private_key_t* pk, const char* filename) {
   fscanf(fp, "%ld\n", &pk->n);
   fscanf(fp, "%ld\n", &pk->t);
 
+  pk->y = EC_POINT_new(pk->group.real_group);
+  fgets(line, 4096, fp);
+  EC_POINT_hex2point(pk->group.real_group, line, pk->y, ctx);
+
   pk->qual = malloc(sizeof(bool) * pk->n);
   for (size_t i = 0; i < pk->n; i++) {
     int b_int;
@@ -325,7 +328,30 @@ static int pub_key_save(private_key_t pk, const char* filename) {
 
 
 static int ec_pub_key_save(ec_private_key_t pk, const char* filename) {
-  NOT_IMPLEMENTED()
+  BN_CTX* ctx = BN_CTX_new();
+
+  FILE* fp = fopen(filename, "w");
+  if (fp == NULL) goto err;
+
+  fprintf(fp, "%d\n", pk.group.nid);
+  fprintf(fp, "%ld\n", pk.n);
+  fprintf(fp, "%ld\n", pk.t);
+  {
+  char* buff = EC_POINT_point2hex(pk.group.real_group, pk.y, POINT_CONVERSION_COMPRESSED, ctx);
+  fprintf(fp, "%s\n", buff);
+  OPENSSL_free(buff);
+  }
+  fprintf(fp, "\n");
+  for (size_t i = 0; i < pk.n; i++)
+    fprintf(fp, "%d ", pk.qual[i]);
+  fprintf(fp, "\n");
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
 }
 
 
@@ -372,7 +398,38 @@ static int pub_key_load(public_key_t* pk, const char* filename) {
 
 
 static int ec_pub_key_load(ec_public_key_t* pk, const char* filename) {
-  NOT_IMPLEMENTED()
+  BN_CTX* ctx = BN_CTX_new();
+
+  FILE* fp = fopen(filename, "r");
+  if (fp == NULL) goto err;
+
+  char line[4096];
+
+  fscanf(fp, "%d\n", &pk->group.nid);
+  pk->group.real_group = EC_GROUP_new_by_curve_name(pk->group.nid);
+  pk->group.g = EC_GROUP_get0_generator(pk->group.real_group);
+  EC_GROUP_get_order(pk->group.real_group, pk->group.q, ctx);
+
+  fscanf(fp, "%ld\n", &pk->n);
+  fscanf(fp, "%ld\n", &pk->t);
+
+  pk->y = EC_POINT_new(pk->group.real_group);
+  fgets(line, 4096, fp);
+  EC_POINT_hex2point(pk->group.real_group, line, pk->y, ctx);
+
+  pk->qual = malloc(sizeof(bool) * pk->n);
+  for (size_t i = 0; i < pk->n; i++) {
+    int b_int;
+    fscanf(fp, "%d ", &b_int);
+    pk->qual[i] = b_int;
+  }
+
+  fclose(fp);
+
+  return BN_SUCCESS;
+
+  err:
+  return BN_FAILURE;
 }
 
 
