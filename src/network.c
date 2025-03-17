@@ -199,7 +199,7 @@ static int filewrite(const char filename[], char line[]) {
   FILE* fp = fopen(filename, "a");
   if (fp == NULL) goto err;
 
-  if (fprintf(fp, line) < 0) goto err;
+  if (fprintf(fp, "%s", line) < 0) goto err;
 
   if (fclose(fp) == EOF) goto err;
 
