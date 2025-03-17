@@ -262,6 +262,8 @@ static int ec_priv_key_load(ec_private_key_t* pk, const char* filename) {
 
   pk->y = EC_POINT_new(pk->group.real_group);
   fgets(line, 4096, fp);
+  size_t len = strlen(line);
+  if (line[len-1] == '\n') line[len-1] = '\0';
   EC_POINT_hex2point(pk->group.real_group, line, pk->y, ctx);
 
   pk->qual = malloc(sizeof(bool) * pk->n);
@@ -271,11 +273,13 @@ static int ec_priv_key_load(ec_private_key_t* pk, const char* filename) {
     pk->qual[i] = b_int;
   }
 
-  pk->y_shares = malloc(sizeof(BIGNUM*) * pk->n);
+  pk->y_shares = malloc(sizeof(EC_POINT*) * pk->n);
   for (size_t i = 0; i < pk->n; i++)
     if (pk->qual[i]) {
       pk->y_shares[i] = EC_POINT_new(pk->group.real_group);
       fgets(line, 4096, fp);
+      size_t len = strlen(line);
+      if (line[len-1] == '\n') line[len-1] = '\0';
       EC_POINT_hex2point(pk->group.real_group, line, pk->y_shares[i], ctx);
     }
 
@@ -418,6 +422,8 @@ static int ec_pub_key_load(ec_public_key_t* pk, const char* filename) {
 
   pk->y = EC_POINT_new(pk->group.real_group);
   fgets(line, 4096, fp);
+  size_t len = strlen(line);
+  if (line[len-1] == '\n') line[len-1] = '\0';
   EC_POINT_hex2point(pk->group.real_group, line, pk->y, ctx);
 
   pk->qual = malloc(sizeof(bool) * pk->n);
