@@ -15,7 +15,6 @@
 #define NOT_IMPLEMENTED() {err(EXIT_FAILURE, "not implemented");}
 
 
-
 BIGNUM* randnum(BIGNUM* mod) {
   BIGNUM* r = NULL;
 
@@ -534,7 +533,6 @@ int jf_dkg(group_t group, size_t t, size_t n, bool qual[n], size_t index, privat
 /* Functions for EC type */
 
 static int EC_print_fp(ec_group_t group, EC_POINT* p, FILE* fp) {
-
   BN_CTX* ctx = BN_CTX_new();
 
   char* buff = NULL;
@@ -548,13 +546,13 @@ static int EC_print_fp(ec_group_t group, EC_POINT* p, FILE* fp) {
   OPENSSL_free(buff);
   BN_CTX_free(ctx);
 
-  return EXIT_SUCCESS;
+  return BN_SUCCESS;
 
   err:
   OPENSSL_free(buff);
   BN_CTX_free(ctx);
 
-  return EXIT_FAILURE;
+  return BN_FAILURE;
 }
 
 
@@ -631,7 +629,7 @@ static int ec_computation1(ec_group_t group, size_t t, size_t n, bool qual[n], E
     /* A_ik = g ^ a_ik mod p */
     if (EC_POINT_mul(group.real_group, A_k, poly[k], NULL, NULL, ctx) != BN_SUCCESS) goto err;
     /* Broadcast A_ik */
-    if (EC_POINT_copy(A[k], A_k) == BN_SUCCESS) goto err;
+    if (EC_POINT_copy(A[k], A_k) != BN_SUCCESS) goto err;
   }
 
   /* Compute s_ij */

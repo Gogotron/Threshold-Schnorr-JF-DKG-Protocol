@@ -155,7 +155,8 @@ static int line2data(char line[MAX_LINE_LENGTH], data_t* data) {
       sscanf(line, "%*s %zu %zu", &data->x, &data->y);
       break;
 
-    default:
+    case VERIF:
+      {
       int lead;
       sscanf(line, "%*s %zu %zu %n", &data->x, &data->y, &lead);
 
@@ -165,10 +166,25 @@ static int line2data(char line[MAX_LINE_LENGTH], data_t* data) {
           break;
 
         case EC:
+          size_t len = strlen(line+lead);
+          if ((line+lead)[len-1] == '\n')
+            (line+lead)[len-1] = '\0';
+
           BN_CTX* ctx = BN_CTX_new();
           data->n = EC_POINT_new(ec_group);
-          EC_POINT_hex2point(ec_group, line+lead, (EC_POINT*) data->n, ctx);
+          if (data->n == NULL) goto err;
+          if (EC_POINT_hex2point(ec_group, line+lead, data->n, ctx) == NULL) goto err;
           break;
+      }
+      }
+      break;
+
+    default:
+      {
+      int lead;
+      sscanf(line, "%*s %zu %zu %n", &data->x, &data->y, &lead);
+
+      if (BN_hex2bn((BIGNUM**) &data->n, line+lead) == BN_FAILURE) goto err;
       }
   }
 
