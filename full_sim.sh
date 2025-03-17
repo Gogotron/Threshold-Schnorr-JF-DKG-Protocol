@@ -9,7 +9,7 @@ rm -f netdata/* || exit 1
 n=$1
 for i in $( seq 1 $(($n)) )
 do
-	./main -T EC -M G -p params.txt -k key_$i || echo "["$i"] generating error" &
+	./main -T EC -M G -p ec_params.txt -k key_$i || echo "["$i"] generating error" &
 done
 
 sleep 12
