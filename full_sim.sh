@@ -1,7 +1,7 @@
 #!/usr/bin/sh
-rm -f key_* sign_*
-
-[ -f message.txt ] || echo Hello, World! > message.txt
+rm -f cache/*
+[ -d cache ] || mkdir -p cache
+[ -f cache/message.txt ] || echo Hello, World! > cache/message.txt
 
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
@@ -9,7 +9,7 @@ rm -f netdata/* || exit 1
 n=$1
 for i in $( seq 1 $(($n)) )
 do
-	./main -T EC -M G -p ec_params.txt -k key_$i || echo "["$i"] generating error" &
+	./main -T EC -M G -p ec_params.txt -k cache/key_$i || echo "["$i"] generating error" &
 done
 
 sleep 12
@@ -20,7 +20,7 @@ rm -f netdata/* || exit 1
 n=$1
 for i in $( seq 1 $(($n)) )
 do
-	./main -T EC -M S -k key_$i -s sign_$i -m message.txt || echo "["$i"] signing error" &
+	./main -T EC -M S -k cache/key_$i -s cache/sign_$i -m cache/message.txt || echo "["$i"] signing error" &
 done
 
 sleep 12
@@ -31,5 +31,5 @@ rm -f netdata/* || exit 1
 n=$1
 for i in $( seq 1 $(($n)) )
 do
-	./main -T EC -M V -k key_$i.pub -s sign_$i -m message.txt || echo "["$i"] verifying error" &
+	./main -T EC -M V -k cache/key_$i.pub -s cache/sign_$i -m cache/message.txt || echo "["$i"] verifying error" &
 done

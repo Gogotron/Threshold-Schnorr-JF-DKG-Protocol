@@ -24,6 +24,6 @@ schnorr.o: schnorr.c $(INCDIR)/dkg.h $(INCDIR)/network.h $(INCDIR)/poly.h $(INCD
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
 clean:
-	rm -f test *.o main
+	rm -f *.o main
 
 .PHONY: all clean

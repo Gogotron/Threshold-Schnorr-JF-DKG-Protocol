@@ -8,7 +8,7 @@ build:
 
 clean:
 	@cd src && $(MAKE) clean
-	@rm -f $(EXE)
+	@rm -rf $(EXE) cache netdata
 
 help:
 	@echo "Makefile usage :"
