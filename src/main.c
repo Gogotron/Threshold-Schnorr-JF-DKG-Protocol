@@ -254,6 +254,7 @@ static int ec_priv_key_load(ec_private_key_t* pk, const char* filename) {
   fscanf(fp, "%d\n", &pk->group.nid);
   pk->group.real_group = EC_GROUP_new_by_curve_name(pk->group.nid);
   pk->group.g = EC_GROUP_get0_generator(pk->group.real_group);
+  pk->group.q = BN_new();
   EC_GROUP_get_order(pk->group.real_group, pk->group.q, ctx);
 
   fscanf(fp, "%ld\n", &pk->n);
@@ -409,6 +410,7 @@ static int ec_pub_key_load(ec_public_key_t* pk, const char* filename) {
   fscanf(fp, "%d\n", &pk->group.nid);
   pk->group.real_group = EC_GROUP_new_by_curve_name(pk->group.nid);
   pk->group.g = EC_GROUP_get0_generator(pk->group.real_group);
+  pk->group.q = BN_new();
   EC_GROUP_get_order(pk->group.real_group, pk->group.q, ctx);
 
   fscanf(fp, "%ld\n", &pk->n);
