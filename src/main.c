@@ -85,6 +85,7 @@ static int ec_params_load(ec_params_t* params, const char* filename) {
   fscanf(fp, "%d\n", &params->group.nid);
   params->group.real_group = EC_GROUP_new_by_curve_name(params->group.nid);
   params->group.g = EC_GROUP_get0_generator(params->group.real_group);
+  params->group.q = BN_new();
   EC_GROUP_get_order(params->group.real_group, params->group.q, ctx);
 
   fscanf(fp, "%ld\n", &params->n);
@@ -580,7 +581,7 @@ static int ec_generate(const char params_filename[], const char key_filename[]) 
     qual[i] = true;
 
   size_t index;
-  initialize(FF, &index, params.n, true, qual, NULL);
+  initialize(EC, &index, params.n, true, qual, params.group.real_group);
 
   ec_private_key_t pk;
   if (ec_jf_dkg(params.group, params.t, params.n, qual, index, &pk) == BN_FAILURE) return EXIT_FAILURE;
@@ -606,7 +607,7 @@ static int ec_sign(const char key_filename[], const char signature_filename[], c
   unsigned char* message = file_read(message_filename, &message_len);
   if (message == NULL) return EXIT_FAILURE;
 
-  initialize(FF, &pk.index, pk.n, false, pk.qual, NULL);
+  initialize(EC, &pk.index, pk.n, false, pk.qual, pk.group.real_group);
 
   signature_t signature;
   int ret = ec_schnorr_sign(pk, message, message_len, &signature);
@@ -741,7 +742,7 @@ int main(int argc, char* argv[]) {
           return generate(params_filename, key_filename);
 
         case EC:
-          NOT_IMPLEMENTED()
+          return ec_generate(params_filename, key_filename);
       }
       break;
 
@@ -753,7 +754,7 @@ int main(int argc, char* argv[]) {
           return sign(key_filename, signature_filename, message_filename);
 
         case EC:
-          NOT_IMPLEMENTED()
+          return ec_sign(key_filename, signature_filename, message_filename);
       }
       break;
 
@@ -765,7 +766,7 @@ int main(int argc, char* argv[]) {
           return verify(key_filename, signature_filename, message_filename);
 
         case EC:
-          NOT_IMPLEMENTED()
+          return ec_verify(key_filename, signature_filename, message_filename);
       }
       break;
   }
