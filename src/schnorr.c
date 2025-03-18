@@ -120,17 +120,26 @@ static int ec_verify_equality(ec_group_t group, BIGNUM* s_i, EC_POINT* y_i, EC_P
 
 
 int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_len, signature_t* signature) {
-  BIGNUM* s[pk.n];
   bool qual[pk.n];
-
-  BIGNUM* z_s[pk.n][pk.n];
-  BIGNUM* u_s[pk.n][pk.n];
-
+  BIGNUM* s[pk.n];
   BIGNUM* z[pk.n];
   BIGNUM* u[pk.n];
+  BIGNUM* z_s[pk.n][pk.n];
+  BIGNUM* u_s[pk.n][pk.n];
+  BIGNUM* c = NULL;
+  BN_CTX* ctx = NULL;
+  BIGNUM* s_i = NULL;
+  BIGNUM* sign = NULL;
 
-  for (size_t i = 0; i < pk.n; i++)
+  for (size_t i = 0; i < pk.n; i++) {
     s[i] = NULL;
+    z[i] = NULL;
+    u[i] = NULL;
+    for (size_t j = 0; j < pk.n; j++) {
+      z_s[i][j] = NULL;
+      u_s[i][j] = NULL;
+    }
+  }
 
   private_key_t pk_prime; /* r_i, u_i, r */
   if (jf_dkg(pk.group, pk.t, pk.n, pk.qual, pk.index, &pk_prime) == BN_FAILURE) goto err;
@@ -138,7 +147,8 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
 
   sleep(1);
 
-  BIGNUM* c = BN_new();
+  c = BN_new();
+  if (c == NULL) goto err;
 
   {
   unsigned char num_bits[BN_num_bytes(pk_prime.y)];
@@ -146,11 +156,13 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
   if (hash(message, message_len, num_bits, num_bits_len, &c) != BN_SUCCESS) goto err;
   }
 
-  BN_CTX* ctx = BN_CTX_new();
+  ctx = BN_CTX_new();
+  if (ctx == NULL) goto err;
 
-  BIGNUM* s_i = BN_new();
-  BN_mod_mul(s_i, c, pk.z_i, pk.group.q, ctx);
-  BN_mod_add(s_i, pk_prime.z_i, s_i, pk.group.q, ctx);
+  s_i = BN_new();
+  if (s_i == NULL) goto err;
+  if (BN_mod_mul(s_i, c, pk.z_i, pk.group.q, ctx) != BN_SUCCESS) goto err;
+  if (BN_mod_add(s_i, pk_prime.z_i, s_i, pk.group.q, ctx) != BN_SUCCESS) goto err;
 
   if (rand() % HONESTY_FACTOR != 0) {
     if (send_pub((data_t) { SHARE, pk.index, 0, s_i }) != SEND_SUCCESS) goto err;
@@ -187,7 +199,7 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
     if (pk_prime.qual[i]) continue;
     /* QUAL \ QUAL' */
     if (!(pk.qual[i] && !pk_prime.qual[i])) goto err;
-    send_pub((data_t) { REVEAL, i, pk.index, pk.s_j[i] });
+    if (send_pub((data_t) { REVEAL, i, pk.index, pk.s_j[i] }) != SEND_SUCCESS) goto err;
   }
   for (size_t i = 0 ; i < pk.n; i++) {
     if (!pk_prime.qual[i]) continue;
@@ -195,21 +207,12 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
     if (qual[i]) continue;
     /* QUAL' \ QUAL'' */
     if (!(pk_prime.qual[i] && !qual[i])) goto err;
-    send_pub((data_t) { REVEAL, i, pk.index, pk.s_j[i] });
-    send_pub((data_t) { REVEAL, i, pk.index, pk_prime.s_j[i] });
+    if (send_pub((data_t) { REVEAL, i, pk.index, pk.s_j[i] }) != SEND_SUCCESS) goto err;
+    if (send_pub((data_t) { REVEAL, i, pk.index, pk_prime.s_j[i] }) != SEND_SUCCESS) goto err;
   }
 
   /* Ensure everyone has finished broadcasting. */
   sleep(1);
-
-  for (size_t i = 0 ; i < pk.n; i++) {
-    z[i] = NULL;
-    u[i] = NULL;
-    for (size_t j = 0 ; j < pk.n; j++) {
-      z_s[i][j] = NULL;
-      u_s[i][j] = NULL;
-    }
-  }
 
   data_t data;
   while (receive_pub(&data) == RECEIVE_SUCCESS) {
@@ -298,7 +301,8 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
       if (BN_mod_add(s[i], s[i], u[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
   }
 
-  BIGNUM* sign = BN_new();
+  sign = BN_new();
+  if (sign == NULL) goto err;
   for (size_t i = 0 ; i < pk.n; i++) {
     if (!pk.qual[i]) continue;
     if (BN_mod_add(sign, sign, s[i], pk.group.q, ctx) != BN_SUCCESS) goto err;
@@ -306,9 +310,33 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
 
   *signature = (signature_t) { c, sign };
 
+  for (size_t i = 0; i < pk.n; i++) {
+    BN_free(s[i]);
+    BN_free(z[i]);
+    BN_free(u[i]);
+    for (size_t j = 0; j < pk.n; j++) {
+      BN_free(z_s[i][j]);
+      BN_free(u_s[i][j]);
+    }
+  }
+  BN_CTX_free(ctx);
+  BN_free(s_i);
+
   return BN_SUCCESS;
 
   err:
+  for (size_t i = 0; i < pk.n; i++) {
+    BN_free(s[i]);
+    BN_free(z[i]);
+    BN_free(u[i]);
+    for (size_t j = 0; j < pk.n; j++) {
+      BN_free(z_s[i][j]);
+      BN_free(u_s[i][j]);
+    }
+  }
+  BN_CTX_free(ctx);
+  BN_free(s_i);
+
   return BN_FAILURE;
 }
 
