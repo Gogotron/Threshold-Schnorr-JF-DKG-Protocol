@@ -6,11 +6,25 @@ rm -f cache/*
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
 
-n=$(cat ec_params.txt | tail -n 2 | head -n 1)
+group_type=FF
+
+case $group_type in
+	"FF")
+		params="params.txt"
+		;;
+	"EC")
+		params="ec_params.txt"
+		;;
+	*)
+		exit 1
+		;;
+esac
+
+n=$(cat "$params" | tail -n 2 | head -n 1)
 
 for i in $( seq 1 $(($n)) )
 do
-	./main -T EC -M G -p ec_params.txt -k cache/key_$i || echo "["$i"] generating error" &
+	./main -T $group_type -M G -p "$params" -k cache/key_$i || echo "["$i"] generating error" &
 done
 
 sleep 12
@@ -20,7 +34,7 @@ rm -f netdata/* || exit 1
 
 for i in $( seq 1 $(($n)) )
 do
-	./main -T EC -M S -k cache/key_$i -s cache/sign_$i -m cache/message.txt || echo "["$i"] signing error" &
+	./main -T $group_type -M S -k cache/key_$i -s cache/sign_$i -m cache/message.txt || echo "["$i"] signing error" &
 done
 
 sleep 12
@@ -30,5 +44,5 @@ rm -f netdata/* || exit 1
 
 for i in $( seq 1 $(($n)) )
 do
-	./main -T EC -M V -k cache/key_$i.pub -s cache/sign_$i -m cache/message.txt || echo "["$i"] verifying error" &
+	./main -T $group_type -M V -k cache/key_$i.pub -s cache/sign_$i -m cache/message.txt || echo "["$i"] verifying error" &
 done
