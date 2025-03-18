@@ -52,9 +52,16 @@ static int hash(const unsigned char* message, size_t message_len, unsigned char*
 
 
 static int verify_equality(group_t group, BIGNUM* s_i, BIGNUM* y_i, BIGNUM* r_i, BIGNUM* c, bool* equal) {
-  BN_CTX* ctx = BN_CTX_new();
-  BIGNUM* LHS = BN_new();
-  BIGNUM* RHS = BN_new();
+  BN_CTX* ctx = NULL;
+  BIGNUM* LHS = NULL;
+  BIGNUM* RHS = NULL;
+
+  ctx = BN_CTX_new();
+  if (ctx == NULL) goto err;
+  LHS = BN_new();
+  if (LHS == NULL) goto err;
+  RHS = BN_new();
+  if (RHS == NULL) goto err;
 
   if (BN_mod_exp(LHS, group.g, s_i, group.p, ctx) != BN_SUCCESS) goto err;
   if (BN_mod_exp(RHS, y_i, c, group.p, ctx) != BN_SUCCESS) goto err;
@@ -78,15 +85,24 @@ static int verify_equality(group_t group, BIGNUM* s_i, BIGNUM* y_i, BIGNUM* r_i,
 
 
 static int ec_verify_equality(ec_group_t group, BIGNUM* s_i, EC_POINT* y_i, EC_POINT* r_i, BIGNUM* c, bool* equal) {
-  BN_CTX* ctx = BN_CTX_new();
-  EC_POINT* LHS = EC_POINT_new(group.real_group);
-  EC_POINT* RHS = EC_POINT_new(group.real_group);
+  BN_CTX* ctx = NULL;
+  EC_POINT* LHS = NULL;
+  EC_POINT* RHS = NULL;
+
+  ctx = BN_CTX_new();
+  if (ctx == NULL) goto err;
+  LHS = EC_POINT_new(group.real_group);
+  if (LHS == NULL) goto err;
+  RHS = EC_POINT_new(group.real_group);
+  if (RHS == NULL) goto err;
 
   if (EC_POINT_mul(group.real_group, LHS, s_i, NULL, NULL, ctx) != BN_SUCCESS) goto err;
   if (EC_POINT_mul(group.real_group, RHS, NULL, y_i, c, ctx) != BN_SUCCESS) goto err;
   if (EC_POINT_add(group.real_group, RHS, RHS, r_i, ctx) != BN_SUCCESS) goto err;
 
-  *equal = EC_POINT_cmp(group.real_group, LHS, RHS, ctx) == 0;
+  int ret = EC_POINT_cmp(group.real_group, LHS, RHS, ctx);
+  if (ret == -1) goto err;
+  *equal = ret == 0;
 
   BN_CTX_free(ctx);
   EC_POINT_free(LHS);
