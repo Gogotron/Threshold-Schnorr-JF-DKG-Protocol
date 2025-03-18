@@ -8,27 +8,32 @@ rm -f netdata/* || exit 1
 
 n=$(cat ec_params.txt | tail -n 2 | head -n 1)
 
-for i in $( seq 1 $(($n)) )
+for i in $( seq 1 $(($n - 1)) )
 do
-	./main -T EC -M G -p ec_params.txt -k cache/key_$i || echo "["$i"] generating error" &
+	./main -T EC -M G -p ec_params.txt -k cache/key_$i > /dev/null &
 done
+{ time ./main -T EC -M G -p ec_params.txt -k cache/key_5; } 2>> benchmark.txt
 
 sleep 12
 
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
 
-for i in $( seq 1 $(($n)) )
+for i in $( seq 1 $(($n - 1)) )
 do
-	./main -T EC -M S -k cache/key_$i -s cache/sign_$i -m cache/message.txt || echo "["$i"] signing error" &
+	./main -T EC -M S -k cache/key_$i -s cache/sign_$i -m cache/message.txt > /dev/null &
 done
+
+{ time ./main -T EC -M S -k cache/key_5 -s cache/sign_5 -m cache/message.txt; } 2>> benchmark.txt
 
 sleep 12
 
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
 
-for i in $( seq 1 $(($n)) )
+for i in $( seq 1 $(($n - 1)) )
 do
-	./main -T EC -M V -k cache/key_$i.pub -s cache/sign_$i -m cache/message.txt || echo "["$i"] verifying error" &
+	./main -T EC -M V -k cache/key_$i.pub -s cache/sign_$i -m cache/message.txt > /dev/null &
 done
+
+{ time ./main -T EC -M V -k cache/key_5.pub -s cache/sign_5 -m cache/message.txt; } 2>> benchmark.txt
