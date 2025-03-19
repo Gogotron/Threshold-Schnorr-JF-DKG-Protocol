@@ -516,7 +516,7 @@ static int generate(const char params_filename[], const char key_filename[]) {
 
   if (priv_key_save(pk, key_filename) == BN_FAILURE) return EXIT_FAILURE;
 
-  size_t len = strlen(key_filename) + 4 + 1;
+  size_t len = strlen(key_filename) + strlen(".pub") + 1;
   char pub_key_filename[len];
   snprintf(pub_key_filename, len, "%s.pub", key_filename);
   if (pub_key_save(pk, pub_key_filename) == BN_FAILURE) return EXIT_FAILURE;

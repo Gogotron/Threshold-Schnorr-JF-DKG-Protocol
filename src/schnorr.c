@@ -232,6 +232,7 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
     if (!pk.qual[i]) continue;
     if (qual[i]) continue;
     /* QUAL \ QUAL'' */
+    /* s_i pas bon, reconstruire z_i */
 
     size_t count = 0;
     for (size_t j = 0 ; j < pk.n; j++)
@@ -252,6 +253,7 @@ int schnorr_sign(private_key_t pk, const unsigned char* message, size_t message_
     if (!pk_prime.qual[i]) continue;
     if (qual[i]) continue;
     /* QUAL' \ QUAL'' */
+    /* s_i pas bon et on a un u_i, reconstruire u_i */
 
     size_t count = 0;
     for (size_t j = 0 ; j < pk.n; j++)
