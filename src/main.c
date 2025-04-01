@@ -671,7 +671,7 @@ int main(int argc, char* argv[]) {
   };
 
   group_type_t group_type = FF;
-  protocol_mode_t mode;
+  protocol_mode_t mode = 0;
   bool mode_set = false;
   char* params_filename = NULL;
   char* key_filename = NULL;
