@@ -7,13 +7,14 @@ mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
 
 group_type=FF
+security=112
 
 case $group_type in
 	"FF")
-		params="params.txt"
+		params="params/params_$security.txt"
 		;;
 	"EC")
-		params="ec_params.txt"
+		params="params/ec_params_$security.txt"
 		;;
 	*)
 		exit 1
