@@ -6,8 +6,8 @@ rm -f cache/*
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
 
-group_type=FF
-security=112
+group_type=${group_type:-FF}
+security=${security:-112}
 
 case $group_type in
 	"FF")
@@ -28,7 +28,7 @@ do
 	./main -T $group_type -M G -p "$params" -k cache/key_$i || echo "["$i"] generating error" &
 done
 
-sleep 12
+wait
 
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
@@ -38,7 +38,7 @@ do
 	./main -T $group_type -M S -k cache/key_$i -s cache/sign_$i -m cache/message.txt || echo "["$i"] signing error" &
 done
 
-sleep 12
+wait
 
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1

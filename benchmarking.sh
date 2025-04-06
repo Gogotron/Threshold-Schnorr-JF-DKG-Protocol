@@ -8,8 +8,8 @@ bench_file="benchmarks.csv"
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
 
-group_type=EC
-security=128
+group_type=${group_type:-FF}
+security=${security:-112}
 
 case $group_type in
 	"FF")
@@ -29,13 +29,13 @@ t=$(cat "$params" | tail -n 1 | head -n 1)
 for i in $( seq 1 $(($n)) )
 do
 	{
-	out=$(time -f '%U' ./main -T $group_type -M G -p $params -k cache/key_$i 2>&1 1> /dev/null)
+	out=$(/usr/bin/time -f '%U' ./main -T $group_type -M G -p $params -k cache/key_$i 2>&1 1> /dev/null)
 	[ $? -eq 0 ] && 
 		echo -e "$group_type\t$security\t$n\t$t\tG\t$out" >> "$bench_file"
 	} &
 done
 
-sleep 36
+wait
 
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
@@ -43,13 +43,13 @@ rm -f netdata/* || exit 1
 for i in $( seq 1 $(($n)) )
 do
 	{
-	out=$(time -f '%U' ./main -T $group_type -M S -k cache/key_$i -s cache/sign_$i -m cache/message.txt 2>&1 1> /dev/null)
+	out=$(/usr/bin/time -f '%U' ./main -T $group_type -M S -k cache/key_$i -s cache/sign_$i -m cache/message.txt 2>&1 1> /dev/null)
 	[ $? -eq 0 ] && 
 		echo -e "$group_type\t$security\t$n\t$t\tS\t$out" >> "$bench_file"
 	} &
 done
 
-sleep 36
+wait
 
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
@@ -57,7 +57,7 @@ rm -f netdata/* || exit 1
 for i in $( seq 1 $(($n)) )
 do
 	{
-	out=$(time -f '%U' ./main -T $group_type -M V -k cache/key_$i.pub -s cache/sign_$i -m cache/message.txt 2>&1 1> /dev/null)
+	out=$(/usr/bin/time -f '%U' ./main -T $group_type -M V -k cache/key_$i.pub -s cache/sign_$i -m cache/message.txt 2>&1 1> /dev/null)
 	[ $? -eq 0 ] && 
 		echo -e "$group_type\t$security\t$n\t$t\tV\t$out" >> "$bench_file"
 	} &
