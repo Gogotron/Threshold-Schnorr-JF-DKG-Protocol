@@ -27,7 +27,6 @@ for i in $( seq 1 $(($n)) )
 do
 	./main -T $group_type -M G -p "$params" -k cache/key_$i || echo "["$i"] generating error" &
 done
-
 wait
 
 mkdir -p netdata || exit 1
@@ -37,7 +36,6 @@ for i in $( seq 1 $(($n)) )
 do
 	./main -T $group_type -M S -k cache/key_$i -s cache/sign_$i -m cache/message.txt || echo "["$i"] signing error" &
 done
-
 wait
 
 mkdir -p netdata || exit 1
@@ -47,3 +45,4 @@ for i in $( seq 1 $(($n)) )
 do
 	./main -T $group_type -M V -k cache/key_$i.pub -s cache/sign_$i -m cache/message.txt || echo "["$i"] verifying error" &
 done
+wait
