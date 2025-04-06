@@ -2,4 +2,4 @@
 main
 netdata
 cache
-benchmarks.csv
+*.csv

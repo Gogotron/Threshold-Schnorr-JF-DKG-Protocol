@@ -4,6 +4,7 @@ rm -f cache/*
 [ -f cache/message.txt ] || echo Hello, World! > cache/message.txt
 
 bench_file="benchmarks.csv"
+traffic_file="traffic.csv"
 
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
@@ -34,8 +35,13 @@ do
 		echo -e "$group_type\t$security\t$n\t$t\tG\t$out" >> "$bench_file"
 	} &
 done
-
 wait
+
+echo -e "$group_type\t$security\t$n\t$t\tG\tPRIV\t$(cd netdata; cat $(ls -1 * | grep -v broadcasts.txt) | wc -c)" \
+	>> $traffic_file
+echo -e "$group_type\t$security\t$n\t$t\tG\tBROAD\t$(cd netdata; cat broadcasts.txt | wc -c)" \
+	>> $traffic_file
+
 
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
@@ -48,8 +54,12 @@ do
 		echo -e "$group_type\t$security\t$n\t$t\tS\t$out" >> "$bench_file"
 	} &
 done
-
 wait
+
+echo -e "$group_type\t$security\t$n\t$t\tS\tPRIV\t$(cd netdata; cat $(ls -1 * | grep -v broadcasts.txt) | wc -c)" \
+	>> $traffic_file
+echo -e "$group_type\t$security\t$n\t$t\tS\tBROAD\t$(cd netdata; cat broadcasts.txt | wc -c)" \
+	>> $traffic_file
 
 mkdir -p netdata || exit 1
 rm -f netdata/* || exit 1
@@ -62,3 +72,4 @@ do
 		echo -e "$group_type\t$security\t$n\t$t\tV\t$out" >> "$bench_file"
 	} &
 done
+wait
