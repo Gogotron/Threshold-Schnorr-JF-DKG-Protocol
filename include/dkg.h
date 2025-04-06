@@ -9,7 +9,7 @@
 
 
 /* For testing purposes, we induce some dishonesty. */
-#define HONESTY_FACTOR 7
+#define HONESTY_FACTOR 70
 
 
 BIGNUM* randnum(BIGNUM* p);
