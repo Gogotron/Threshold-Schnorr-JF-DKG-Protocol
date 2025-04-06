@@ -39,6 +39,12 @@ group_type_t group_type;
 EC_GROUP* ec_group;
 
 
+void shortsleep() {
+  static struct timespec ts = { 0, 500000 }; /* 500 milliseconds */
+  nanosleep(&ts, &ts);
+}
+
+
 static int data2line(data_t data, char line[MAX_LINE_LENGTH]) {
   switch (data.type) {
     case SYNC:
@@ -284,7 +290,8 @@ int initialize(group_type_t gt, size_t* index, size_t n, bool reset_index, bool 
     for (size_t i = 0; i < n; i++) {
       data_t data;
       int ret;
-      while ((ret = read_data(&broadcast_file, &data)) == READ_END);
+      while ((ret = read_data(&broadcast_file, &data)) == READ_END)
+        shortsleep();
       if (ret == READ_ERROR) goto err;
       if (data.type != SYNC) goto err;
       pid_t other_pid = data.x;
@@ -319,7 +326,8 @@ int resynchronize(size_t n, bool qual[n]) {
     if (!qual[i]) continue;
     data_t data;
     int ret;
-    while ((ret = read_data(&broadcast_file, &data)) == READ_END);
+    while ((ret = read_data(&broadcast_file, &data)) == READ_END)
+      shortsleep();
     if (ret == READ_ERROR) goto err;
     if (data.type != SYNC) goto err;
     if (!qual[data.x]) goto err;
