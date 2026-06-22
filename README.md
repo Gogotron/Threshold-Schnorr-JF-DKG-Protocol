@@ -6,21 +6,17 @@ make
 ```
 
 ## Usage
-Les protocoles sont implémentés pour les corps finis (FF) et les courbes
-elliptiques (EC), et des groupes sont disponibles dans le dossier `params` pour
-des niveaux de sécurité de 112 et 128 bits.
+The protocoles are implemented for finite fields (FF) and for elliptic curves (EC), and groupes are available in the `params` folder for 112 and 128 bit security levels.
 
-Par exemple :
+For example:
 ```sh
 group_type=EC security=112 ./full_sim.sh
 ```
-ou
+or
 ```sh
 group_type=FF security=128 ./full_sim.sh
 ```
 etc.
 
-## Fichiers produits
-Dans `cache` se retrouvent les clés publiques et privées des parties, ainsi que
-le message signé et la signature produite par chaque partie (toutes les
-signatures sont idéntiques entre les parties).
+## Generated files
+The public and private keys of the parties can be found in the `cache` folder, along with the signed message and the signature produced by each party (all signatures are identical among the signing parties).
